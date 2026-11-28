@@ -1467,7 +1467,11 @@ local function FinishCategoryRender(st)
 end
 
 -- Draw items until budgetMs is spent, then let the driver resume next frame.
--- In combat, finish in one go rather than moving buttons across combat frames.
+-- The budget holds in combat too. Bags are opened in combat all the time (unlike the
+-- bank), and finishing in one go there is exactly the "script ran too long" this
+-- render exists to avoid. Chunking changes only when each button is set up, not
+-- which buttons are reused, acquired or moved, so it does nothing in combat that the
+-- single pass did not.
 RunCategoryRender = function(budgetMs)
     local st = categoryRender
     if not st then
@@ -1475,14 +1479,13 @@ RunCategoryRender = function(budgetMs)
         return
     end
     ns:ProfileStart("Refresh.categoryChunk")
-    local drainAll = InCombatLockdown()
     local startT = debugprofilestop()
     local n = #st.items
     while st.cursor <= n do
         RenderCategoryItem(st, st.cursor)
         st.cursor = st.cursor + 1
         -- Check the clock every few items to amortise the timer call.
-        if not drainAll and st.cursor % 4 == 0 and st.cursor <= n
+        if st.cursor % 4 == 0 and st.cursor <= n
             and debugprofilestop() - startT > budgetMs then
             categoryRenderDriver:Show()
             ns:ProfileStop("Refresh.categoryChunk")
