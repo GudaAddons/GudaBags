@@ -286,6 +286,26 @@ local function CanRebuildCategoryInCombat()
     return ok, free, needed
 end
 
+-- Size the pool so the check above always passes in combat. A layout needs at most
+-- one button per slot plus the pseudo margin, and slot counts cannot change in combat
+-- (bags can't be swapped), so topping up to that out of combat covers every relayout
+-- the fight can ask for -- a looted item must be visible and usable mid-fight. The
+-- bank and guild bank hand their held buttons back at combat start. The keyring is
+-- counted even when Constants.BAG_IDS already lists it: over-counting only costs a few
+-- hidden buttons. Cheap (one slot-count call per container), so it runs on every bag
+-- update; EnsureTotal is a no-op once the pool is big enough.
+local function EnsureCombatPool()
+    if InCombatLockdown() or not frame then return end
+    local slots = 0
+    for _, bagID in ipairs(Constants.BAG_IDS) do
+        slots = slots + (C_Container.GetContainerNumSlots(bagID) or 0)
+    end
+    if Constants.KEYRING_BAG_ID then
+        slots = slots + (C_Container.GetContainerNumSlots(Constants.KEYRING_BAG_ID) or 0)
+    end
+    ItemButton:EnsureTotal(frame.container, slots + PSEUDO_SLOT_MARGIN)
+end
+
 -- Helper to find a pseudo-item button by type (Empty or Soul)
 local function FindPseudoItemButton(pseudoType)
     local prefix = pseudoType .. ":"
@@ -1500,11 +1520,19 @@ categoryRenderDriver:SetScript("OnUpdate", function()
     RunCategoryRender(CATEGORY_RENDER_BUDGET_MS)
 end)
 
--- PLAYER_REGEN_DISABLED fires before lockdown starts, so a render in flight can
--- still finish on the outside of combat (Rule 3: don't acquire buttons once
--- combat has started).
+-- PLAYER_REGEN_DISABLED fires before lockdown starts. A render in flight keeps its
+-- per-frame budget into combat when the pool can cover the rest of it (EnsureCombatPool
+-- sizes it to), so the pull never pays for a whole rebuild in one frame. Only when the
+-- pool is short does it finish here, outside combat (Rule 3: don't create buttons once
+-- combat has started). Same test as CanRebuildCategoryInCombat, asked directly because
+-- InCombatLockdown() still reads false inside this handler.
 Events:Register("PLAYER_REGEN_DISABLED", function()
-    if categoryRender then RunCategoryRender(math.huge) end
+    if not categoryRender then return end
+    if ItemButton:CanCoverRelayout(CountBaggedItems() + PSEUDO_SLOT_MARGIN, #itemButtons) then
+        return
+    end
+    ns:Debug("Combat start: pool short, finishing category render now")
+    RunCategoryRender(math.huge)
 end, categoryRenderDriver)
 
 -- Register for combat end event to execute pending actions and refresh open bags
@@ -2570,6 +2598,7 @@ end
 -- dirtyBags: table of {bagID = true} for bags that were updated
 ns.OnBagsUpdated = function(dirtyBags)
     ns:Debug("OnBagsUpdated called, frame shown:", frame and frame:IsShown() or false)
+    EnsureCombatPool()  -- a bag equipped out of combat raises the slot count
     -- Inventory changed while holding a hidden layout — invalidate the fast reopen.
     if heldHidden and not (frame and frame:IsShown()) then
         dirtyWhileHidden = true
@@ -3662,6 +3691,7 @@ Events:OnPlayerLogin(function()
         RestoreFramePosition()
     end
     ItemButton:PreWarm(frame.container, 200)
+    EnsureCombatPool()  -- tops up past 200 when the bags hold more slots than that
 
     -- After login settles, grow the button pool in the background to cover a large
     -- bank's All-Tabs view (bags ~190 + bank ~550). Secure-frame creation is the bulk

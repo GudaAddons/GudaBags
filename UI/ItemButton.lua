@@ -1974,6 +1974,24 @@ function ItemButton:PreWarm(parent, count)
 
 end
 
+-- Grow the pool until at least `total` buttons exist. Out of combat only: this is
+-- what lets every in-combat relayout run without reaching CreateFrame. A no-op once
+-- the pool is big enough, so callers can run it on every bag change. Releases only
+-- the buttons it acquired itself, never another consumer's.
+function ItemButton:EnsureTotal(parent, total)
+    if InCombatLockdown() or not total or buttonIndex >= total then return end
+    if not buttonPool then
+        buttonPool = CreateObjectPool(function() return CreateButton(parent) end, ResetButton)
+    end
+    local taken = {}
+    while buttonIndex < total do
+        local b = buttonPool:Acquire()  -- free buttons first, then new ones
+        b.wrapper:SetParent(parent)
+        taken[#taken + 1] = b
+    end
+    for _, b in ipairs(taken) do buttonPool:Release(b) end
+end
+
 -- Background pool growth: secure-frame creation is the bulk of the first big open
 -- (e.g. a warband bank's All-Tabs view needs ~550 buttons but PreWarm only makes
 -- ~200, so ~350 are created on the spot — a visible freeze). This grows the pool to
@@ -1990,6 +2008,11 @@ function ItemButton:BackgroundGrowPool(parent, target, perTick, interval)
     target = target or 750
     perTick = perTick or 15
     local held = {}
+    -- Active buttons that are not ours and were already there when growth (re)started.
+    -- Zero at start; re-measured after a combat hand-back (see below), because the bag
+    -- frame may legitimately be holding buttons then.
+    local baseActive = 0
+    local resumeAfterCombat = false
     local function finish(ticker)
         for _, b in ipairs(held) do buttonPool:Release(b) end
         held = {}
@@ -1998,10 +2021,24 @@ function ItemButton:BackgroundGrowPool(parent, target, perTick, interval)
     end
     bgGrowTicker = C_Timer.NewTicker(interval or 0.05, function(ticker)
         -- Don't create secure frames in combat; resume on the next tick after combat.
-        if InCombatLockdown() then return end
+        -- Hand the batch back first: it was taken from the free list, and holding it
+        -- through a fight would leave an in-combat bag relayout with no free buttons
+        -- (a pull just after login/reload lands right in this window).
+        if InCombatLockdown() then
+            if #held > 0 then
+                for _, b in ipairs(held) do buttonPool:Release(b) end
+                held = {}
+            end
+            resumeAfterCombat = true
+            return
+        end
+        if resumeAfterCombat and buttonPool.GetNumActive then
+            resumeAfterCombat = false
+            baseActive = buttonPool:GetNumActive()
+        end
         -- If a real consumer (bag/bank/guild bank) acquired buttons, it's already
         -- growing the pool itself — release our batch and stop so we don't compete.
-        if buttonPool.GetNumActive and buttonPool:GetNumActive() > #held then
+        if buttonPool.GetNumActive and buttonPool:GetNumActive() > baseActive + #held then
             finish(ticker)
             return
         end
