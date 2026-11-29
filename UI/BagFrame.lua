@@ -33,7 +33,7 @@ local usabilityStale = false -- usability changed while viewing another characte
 
 -- Combat lockdown handling
 -- ContainerFrameItemButtonTemplate is a secure template that cannot be created during combat
-local pendingAction = nil  -- "show", "toggle", or nil
+local pendingAction = nil  -- "show" when an in-combat open waits for combat end (see BagFrame:Show), or nil
 local combatLockdownRegistered = false
 
 -- Smart auto-open/auto-close state (see SmartAutoOpen / SmartAutoClose below)
@@ -1513,14 +1513,9 @@ RegisterCombatEndCallback = function()
     combatLockdownRegistered = true
 
     Events:Register("PLAYER_REGEN_ENABLED", function()
-        if pendingAction then
-            local action = pendingAction
+        if pendingAction == "show" then
             pendingAction = nil
-            if action == "show" then
-                BagFrame:Show()
-            elseif action == "toggle" then
-                BagFrame:Toggle()
-            end
+            BagFrame:Show()
         elseif frame and frame:IsShown() then
             -- Bags were already open during combat - refresh to catch any changes
             BagScanner:ScanAllBags()
@@ -1538,6 +1533,8 @@ function BagFrame:Toggle()
     ns:ProfileStart("Toggle")
     if frame:IsShown() then
         self:Hide()  -- keeps buttons for a fast reopen (see Hide)
+    elseif pendingAction then
+        pendingAction = nil  -- a second press while waiting for combat end cancels the open
     else
         self:Show()  -- takes the fast-reopen path when nothing changed
     end
@@ -1623,6 +1620,30 @@ function BagFrame:Show()
         ns:ProfileStop("fast.show")
         -- Cooldown updates skip hidden buttons; catch up on any that started while closed
         ItemButton:RefreshCooldowns()
+        return
+    end
+
+    -- Rule 3: the full path below acquires, and Acquire reaches CreateFrame on a secure
+    -- template once the pool runs dry. Same gate as every other in-combat rebuild. When
+    -- the pool cannot cover it, show the held layout and update it the way
+    -- OnBagsUpdated does when the pool is short in combat (stacks joining shown items
+    -- land now, new buttons at combat end). With nothing held, open at combat end.
+    if not CanRebuildCategoryInCombat() then
+        RegisterCombatEndCallback()
+        if heldHidden and layoutCached and not viewingCharacter then
+            ns:Debug("BagFrame: pool short in combat, showing held layout")
+            heldHidden = false
+            dirtyWhileHidden = false
+            heldFreeSlots = nil
+            UpdateFrameAppearance(true)
+            frame:Show()
+            BagScanner:ScanAllBags()
+            self:IncrementalUpdate(nil)
+            ItemButton:RefreshCooldowns()
+        else
+            ns:Debug("BagFrame: pool short in combat, opening at combat end")
+            pendingAction = "show"
+        end
         return
     end
 
