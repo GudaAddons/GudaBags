@@ -3679,8 +3679,67 @@ Events:Register("BANKFRAME_CLOSED", function()
     if frame then SearchBar:UpdateTransferState(frame) end
 end, BagFrame)
 
+-- Hovering one of Blizzard's own bag buttons (action-bar bag bar) highlights that bag's
+-- items here, the same way our footer bag slots do. HookScript only: Blizzard's
+-- tooltip and click-to-open keep running untouched, and nothing is written onto their
+-- buttons. Missing frames are skipped, so the same list works on every flavor.
+--
+-- A bag button's GetID() is its INVENTORY slot, not the container ID. Blizzard's
+-- GetBagID() converts it, but it returns garbage on the keyring button and is absent on
+-- older clients, so map through ContainerIDToInventoryID against our own bag list
+-- instead -- that also keeps the keyring/backpack IDs out of hardcoded literals.
+local function HookBlizzardBagButtons()
+    local ContainerIDToInventoryID = (C_Container and C_Container.ContainerIDToInventoryID)
+        or _G.ContainerIDToInventoryID
+    local bagIDByButton = {}
+
+    local function ResolveBagID(button)
+        local cached = bagIDByButton[button]
+        if cached then return cached end
+        local bagID
+        if button == _G.KeyRingButton then
+            bagID = Constants.KEYRING_BAG_ID
+        elseif button == _G.MainMenuBarBackpackButton then
+            bagID = Constants.BAG_IDS[1]  -- the backpack is always first
+        elseif ContainerIDToInventoryID then
+            local invSlot = button:GetID()
+            for i = 2, #Constants.BAG_IDS do
+                local id = Constants.BAG_IDS[i]
+                if id ~= Constants.KEYRING_BAG_ID and ContainerIDToInventoryID(id) == invSlot then
+                    bagID = id
+                    break
+                end
+            end
+        end
+        bagIDByButton[button] = bagID
+        return bagID
+    end
+
+    local function OnEnter(button)
+        if not frame or not frame:IsShown() or viewingCharacter then return end
+        local bagID = ResolveBagID(button)
+        if bagID then ItemButton:HighlightBagSlots(bagID, frame.container) end
+    end
+
+    local function OnLeave()
+        if not frame or not frame:IsShown() or viewingCharacter then return end
+        ItemButton:ResetAllAlpha(frame.container)
+    end
+
+    local names = { "MainMenuBarBackpackButton", "CharacterReagentBag0Slot", "KeyRingButton" }
+    for i = 0, 3 do names[#names + 1] = "CharacterBag" .. i .. "Slot" end
+    for _, name in ipairs(names) do
+        local button = _G[name]
+        if button and button.HookScript then
+            button:HookScript("OnEnter", OnEnter)
+            button:HookScript("OnLeave", OnLeave)
+        end
+    end
+end
+
 Events:OnPlayerLogin(function()
     isInitialized = true
+    HookBlizzardBagButtons()
     ns:Print(string.format(L["ADDON_LOADED"], ns.version))
 
     -- Pre-create the bag frame and pre-warm item button pool

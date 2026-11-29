@@ -3129,14 +3129,34 @@ end
 
 -- Reset all button alphas unconditionally (no search filter check)
 -- If owner is specified, only reset buttons belonging to that owner
+--
+-- Called when the mouse leaves a bag slot. An active search must survive that: put its
+-- dimming back rather than clearing it. The owner is a button container, which sits
+-- under scroll frames, so walk up to the frame that owns the search bar.
 function ItemButton:ResetAllAlpha(owner)
     if not buttonPool then return end
     local bgAlpha = Database:GetSetting("bgAlpha") / 100
 
+    local SearchBar = ns:GetModule("SearchBar")
+    local searchParent = owner
+    for _ = 1, 6 do
+        if not searchParent or (SearchBar and SearchBar:GetInstance(searchParent)) then break end
+        searchParent = searchParent:GetParent()
+    end
+    local hasSearch = searchParent and SearchBar and SearchBar:HasActiveFilters(searchParent)
+
     for button in buttonPool:EnumerateActive() do
         -- Only affect buttons belonging to the specified owner (if provided)
         if not owner or button.owner == owner then
-            ItemButton:ClearSearchState(button)
+            local itemData = button.itemData
+            if not hasSearch then
+                ItemButton:ClearSearchState(button)
+            elseif itemData and (itemData.itemID or itemData.isEmptySlots) then
+                -- Same matching as ApplySearchStates
+                ItemButton:SetSearchState(button, SearchBar:ItemMatchesFilters(searchParent, itemData))
+            else
+                ItemButton:SetSearchState(button, false)
+            end
             if button.slotBackground then
                 button.slotBackground:SetVertexColor(0.5, 0.5, 0.5, bgAlpha)
             end
