@@ -217,16 +217,17 @@ function LayoutEngine:CollectAllSlots(bagsToShow, bags, isViewingCached, unified
         local seenBags = {}
         local keyringInfo = nil
         local reagentBagInfo = nil
-        -- Quiver/ammo bags (WoW: Forever hunters run this Retail path) keep their own
-        -- section, like the reagent bag: native sort only ever puts ammo in them, so
-        -- merging them into the sequential run would just hide where they are.
-        local quiverBagInfos = {}
+        -- Soul bags and quiver/ammo bags (WoW: Forever warlocks and hunters run this
+        -- Retail path) keep their own section, like the reagent bag: native sort only
+        -- ever puts shards/ammo in them, so merging them into the sequential run would
+        -- just hide where they are.
+        local classBagInfos = {}
 
         for _, bagInfo in ipairs(bagsToShow) do
             if bagInfo.isKeyring then
                 keyringInfo = bagInfo  -- Save keyring for later
-            elseif bagInfo.isQuiverBag then
-                table.insert(quiverBagInfos, bagInfo)  -- BuildDisplayOrder order: quivers, then ammo
+            elseif bagInfo.isSoulBag or bagInfo.isQuiverBag then
+                table.insert(classBagInfos, bagInfo)  -- BuildDisplayOrder order: soul, quiver, ammo
             elseif bagInfo.isReagentBag then
                 reagentBagInfo = bagInfo  -- Save reagent bag for later
             elseif not seenBags[bagInfo.bagID] then
@@ -268,9 +269,9 @@ function LayoutEngine:CollectAllSlots(bagsToShow, bags, isViewingCached, unified
             end
         end
 
-        -- Quiver/ammo bags after the reagent bag, each type starting its own section
+        -- Soul/quiver/ammo bags after the reagent bag, each type starting its own section
         -- (BuildDisplayOrder flags the first bag of each type with needsSpacing).
-        for _, bagInfo in ipairs(quiverBagInfos) do
+        for _, bagInfo in ipairs(classBagInfos) do
             local bagID = bagInfo.bagID
             local bagData = bags[bagID]
             if bagData then
