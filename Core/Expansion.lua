@@ -78,8 +78,10 @@ end
 
 -- Feature availability based on expansion
 --
--- Forever rides the Retail capability set (IsRetail is true there) -- no
--- quiver/ammo, every Retail flag on -- plus the keyring, which it has in game.
+-- Forever rides the Retail capability set (IsRetail is true there) -- every Retail
+-- flag on -- plus the vanilla features it has in game: the keyring, and hunter
+-- quivers/ammo pouches (its own UI has the ammo slot and treats Enum.ItemClass.Quiver
+-- bags as ammunition bags).
 -- Each Retail flag is still guarded at its call site by an existence check on the
 -- actual API (Constants.lua probes Enum.BagIndex.CharacterBankTab_1 and
 -- AccountBankTab_1; BankFrame/Money probe C_Bank.*), so anything Forever turns out
@@ -87,8 +89,8 @@ end
 Expansion.Features = {
     -- Classic Era and TBC features (the keyring also exists on WoW: Forever)
     HasKeyring = Expansion.IsClassicEra or Expansion.IsTBC or Expansion.IsForever,
-    HasQuiverBags = Expansion.IsClassicEra or Expansion.IsTBC,
-    HasAmmoBags = Expansion.IsClassicEra or Expansion.IsTBC,
+    HasQuiverBags = Expansion.IsClassicEra or Expansion.IsTBC or Expansion.IsForever,
+    HasAmmoBags = Expansion.IsClassicEra or Expansion.IsTBC or Expansion.IsForever,
 
     -- MoP-specific features
     HasGemBags = Expansion.IsMoP,

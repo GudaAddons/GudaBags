@@ -737,6 +737,26 @@ commandHandlers["apicheck"] = function()
     else
         ns:Print("Templates: no probe available, not checked")
     end
+
+    -- Each equipped bag as the client reports it, and what the addon makes of it.
+    -- Answers "is the quiver/ammo pouch (or any special bag) detected": family is the
+    -- container API's bag family, class/sub the bag item's, type the classifier's call.
+    local BagClassifier = ns:GetModule("BagFrame.BagClassifier")
+    for _, bagID in ipairs(ns.Constants.BAG_IDS) do
+        if bagID ~= 0 then
+            local slots = C_Container.GetContainerNumSlots(bagID) or 0
+            local _, family = C_Container.GetContainerNumFreeSlots(bagID)
+            local invSlot = C_Container.ContainerIDToInventoryID(bagID)
+            local itemID = invSlot and GetInventoryItemID("player", invSlot)
+            local classID, subClassID
+            if itemID then
+                classID, subClassID = select(6, C_Item.GetItemInfoInstant(itemID))
+            end
+            ns:Print(string.format("Bag %d: slots %d, family %s, class %s/%s, type %s",
+                bagID, slots, tostring(family), tostring(classID), tostring(subClassID),
+                BagClassifier and BagClassifier:GetBagType(bagID) or "?"))
+        end
+    end
 end
 
 -- Help

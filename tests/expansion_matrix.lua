@@ -183,7 +183,9 @@ local FOREVER_FEATURES = {
     -- textures are a real choice there rather than a duplicate of "blizzard".
     -- Gating those on IsRetail hid them from Forever entirely.
     HasRetailFrameArt = false,
-    HasKeyring = true, HasQuiverBags = false, HasAmmoBags = false,
+    -- Hunter quivers/ammo pouches exist on Forever (ammo slot, Enum.ItemClass.Quiver
+    -- bags treated as ammunition bags by its own UI).
+    HasKeyring = true, HasQuiverBags = true, HasAmmoBags = true,
     HasGemBags = false, HasInscriptionBags = false, HasInteractionManager = true,
     HasNativeBagSort = true, HasReagentBank = true, HasWarbandBank = true,
     HasCurrency = true, HasAccountBoundItems = true,

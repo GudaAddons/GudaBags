@@ -42,9 +42,10 @@ function BagClassifier:GetBagTypeFromItemID(itemID)
         return "regular"
     end
 
-    -- Quiver class items
+    -- Quiver class items: subclass 3 is an ammo pouch, 2 (and anything else) a quiver.
+    -- This is the only answer when the client reports no bag family for the bag.
     if classID == ITEM_CLASS.QUIVER then
-        return "quiver"
+        return subClassID == 3 and "ammo" or "quiver"
     end
 
     -- Only apply subclass mapping to Container class items

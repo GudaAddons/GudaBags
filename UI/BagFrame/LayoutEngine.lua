@@ -217,10 +217,16 @@ function LayoutEngine:CollectAllSlots(bagsToShow, bags, isViewingCached, unified
         local seenBags = {}
         local keyringInfo = nil
         local reagentBagInfo = nil
+        -- Quiver/ammo bags (WoW: Forever hunters run this Retail path) keep their own
+        -- section, like the reagent bag: native sort only ever puts ammo in them, so
+        -- merging them into the sequential run would just hide where they are.
+        local quiverBagInfos = {}
 
         for _, bagInfo in ipairs(bagsToShow) do
             if bagInfo.isKeyring then
                 keyringInfo = bagInfo  -- Save keyring for later
+            elseif bagInfo.isQuiverBag then
+                table.insert(quiverBagInfos, bagInfo)  -- BuildDisplayOrder order: quivers, then ammo
             elseif bagInfo.isReagentBag then
                 reagentBagInfo = bagInfo  -- Save reagent bag for later
             elseif not seenBags[bagInfo.bagID] then
@@ -257,6 +263,23 @@ function LayoutEngine:CollectAllSlots(bagsToShow, bags, isViewingCached, unified
                         slot = slot,
                         itemData = bagData.slots[slot],
                         needsSpacing = needsSpacing,
+                    })
+                end
+            end
+        end
+
+        -- Quiver/ammo bags after the reagent bag, each type starting its own section
+        -- (BuildDisplayOrder flags the first bag of each type with needsSpacing).
+        for _, bagInfo in ipairs(quiverBagInfos) do
+            local bagID = bagInfo.bagID
+            local bagData = bags[bagID]
+            if bagData then
+                for slot = 1, bagData.numSlots do
+                    table.insert(allSlots, {
+                        bagID = bagID,
+                        slot = slot,
+                        itemData = bagData.slots[slot],
+                        needsSpacing = bagInfo.needsSpacing and (slot == 1),
                     })
                 end
             end

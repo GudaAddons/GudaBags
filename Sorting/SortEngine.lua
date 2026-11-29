@@ -370,11 +370,9 @@ local function GetBagTypeFromFamily(bagFamily)
     if bagFamily == 0 then return nil end
     if bagFamily == REAGENT_BAG_MARKER then return "reagent" end
 
-    -- TBC-specific bag types (quiver/ammo only exist in TBC)
-    if Expansion.IsTBC then
-        if bit_band(bagFamily, 1) ~= 0 then return "quiver" end
-        if bit_band(bagFamily, 2) ~= 0 then return "ammo" end
-    end
+    -- Quiver/ammo bags: Classic Era, TBC and WoW: Forever (the feature flags own the list)
+    if Expansion.Features.HasQuiverBags and bit_band(bagFamily, 1) ~= 0 then return "quiver" end
+    if Expansion.Features.HasAmmoBags and bit_band(bagFamily, 2) ~= 0 then return "ammo" end
 
     -- Common bag types (all Classic expansions)
     if bit_band(bagFamily, 4) ~= 0 then return "soul" end
@@ -448,10 +446,8 @@ local function ClassifyBags(bagIDs)
         specialized = {}, regular = {}
     }
 
-    if Expansion.IsTBC then
-        containers.quiver = {}
-        containers.ammo = {}
-    end
+    if Expansion.Features.HasQuiverBags then containers.quiver = {} end
+    if Expansion.Features.HasAmmoBags then containers.ammo = {} end
 
     if Expansion.IsMoP then
         containers.gem = {}
@@ -1309,8 +1305,10 @@ local cachedSpecializedTypes = nil
 local function GetSpecializedTypes()
     if not cachedSpecializedTypes then
         cachedSpecializedTypes = {"soul", "herb", "enchant", "engineering", "mining", "leatherworking"}
-        if Expansion.IsTBC then
+        if Expansion.Features.HasQuiverBags then
             cachedSpecializedTypes[#cachedSpecializedTypes + 1] = "quiver"
+        end
+        if Expansion.Features.HasAmmoBags then
             cachedSpecializedTypes[#cachedSpecializedTypes + 1] = "ammo"
         end
         if Expansion.IsMoP then
