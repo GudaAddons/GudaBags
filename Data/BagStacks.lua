@@ -1,7 +1,10 @@
 -- GudaBags Bag Stacks
--- Finds every stack of one item across the player's bags that may be handed to
--- someone else. Shared by the bulk shortcuts (UI/MailFrame/MailBulkSend.lua,
--- UI/TradeBulkAdd.lua) so both honour the same exclusions.
+-- Shared ground for the Shift+Right-Click bulk shortcuts (bulk mail:
+-- UI/MailFrame/MailBulkSend.lua, bulk trade: UI/TradeBulkAdd.lua):
+--   * CollectTransferable — every stack of one item that may be handed to
+--     someone else, so both shortcuts honour the same exclusions
+--   * GetBulkTarget — which shortcut a Shift+Right-Click would run right now,
+--     so the click intercept and the tooltip hint can never disagree
 
 local addonName, ns = ...
 
@@ -11,10 +14,14 @@ ns:RegisterModule("BagStacks", BagStacks)
 local Constants = ns.Constants
 local Database = ns:GetModule("Database")
 
+local C_Container_GetContainerNumSlots = C_Container.GetContainerNumSlots
+local C_Container_GetContainerItemInfo = C_Container.GetContainerItemInfo
+
 -- Returns { { bagID, slot, count }, ... } in bag order. Mirrors the exclusion
 -- rules used by AutoVendorJunk (UI/BagFrame.lua): the client's item lock, the
--- addon's own item locks and equipment-set protection are all honoured.
-function BagStacks:Collect(itemID)
+-- addon's own item locks and equipment-set protection are all honoured, and
+-- soulbound stacks are skipped where the client reports them.
+function BagStacks:CollectTransferable(itemID)
     local stacks = {}
     if not itemID then return stacks end
 
@@ -26,9 +33,9 @@ function BagStacks:Collect(itemID)
     -- PreClick intercepts have no such limit, so a reagent-bag item would have its
     -- native click suppressed and then find zero stacks here — a silent no-op.
     for _, bagID in ipairs(Constants.BAG_IDS) do
-        local numSlots = C_Container.GetContainerNumSlots(bagID)
+        local numSlots = C_Container_GetContainerNumSlots(bagID)
         for slot = 1, numSlots do
-            local info = C_Container.GetContainerItemInfo(bagID, slot)
+            local info = C_Container_GetContainerItemInfo(bagID, slot)
             -- isBound is absent on older clients; when present it lets us skip
             -- soulbound stacks up front instead of attempting a doomed move.
             if info and info.itemID == itemID
@@ -46,6 +53,23 @@ function BagStacks:Collect(itemID)
     end
 
     return stacks
+end
+
+-- Bulk shortcuts in priority order. Each module exposes CanStart(), Start(itemID,
+-- link) and HINT_KEY. Looked up per call: those modules load after this file.
+local BULK_TARGETS = { "MailBulkSend", "TradeBulkAdd" }
+
+-- The bulk module a Shift+Right-Click on a bag item would run right now, or nil.
+-- Called from every Shift+Right-Click PreClick and every item tooltip, so it
+-- allocates nothing.
+function BagStacks:GetBulkTarget()
+    for i = 1, #BULK_TARGETS do
+        local module = ns:GetModule(BULK_TARGETS[i])
+        if module and module:CanStart() then
+            return module
+        end
+    end
+    return nil
 end
 
 return BagStacks

@@ -13,6 +13,8 @@ local addonName, ns = ...
 local MailBulkSend = {}
 ns:RegisterModule("MailBulkSend", MailBulkSend)
 
+MailBulkSend.HINT_KEY = "HINT_MAIL_BULK"
+
 local L = ns.L
 local Database = ns:GetModule("Database")
 local Events = ns:GetModule("Events")
@@ -330,7 +332,7 @@ function MailBulkSend:Start(itemID, itemLink)
     end
 
     -- Every mailable stack across the bags (shared exclusions: Data/BagStacks.lua).
-    local stacks = ns:GetModule("BagStacks"):Collect(itemID)
+    local stacks = ns:GetModule("BagStacks"):CollectTransferable(itemID)
     if #stacks == 0 then return end
 
     local totalItems = 0

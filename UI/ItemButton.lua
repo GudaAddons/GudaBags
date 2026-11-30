@@ -1510,10 +1510,7 @@ local function CreateButton(parent)
             -- Restore IDs for future clicks
             self.wrapper:SetID(data.bagID)
             self:SetID(data.slot)
-            local handler = ns:GetModule(data.module)
-            if handler then
-                handler:Start(data.itemID, data.link)
-            end
+            data.target:Start(data.itemID, data.link)
             return
         end
 
@@ -1802,17 +1799,11 @@ local function CreateButton(parent)
            and self.itemData and self.itemData.itemID
            and not self.itemData.isGuildBank
            and not self.itemData.isEmptySlots and not self.itemData.isSoulSlots then
-            local bulkModule
-            local MailBulkSend = ns:GetModule("MailBulkSend")
-            local TradeBulkAdd = ns:GetModule("TradeBulkAdd")
-            if MailBulkSend and MailBulkSend:CanStart() then
-                bulkModule = "MailBulkSend"
-            elseif TradeBulkAdd and TradeBulkAdd:CanStart() then
-                bulkModule = "TradeBulkAdd"
-            end
-            if bulkModule then
+            local BagStacks = ns:GetModule("BagStacks")
+            local bulkTarget = BagStacks and BagStacks:GetBulkTarget()
+            if bulkTarget then
                 self._bulkIntercept = {
-                    module = bulkModule,
+                    target = bulkTarget,
                     bagID = self.itemData.bagID,
                     slot = self.itemData.slot,
                     itemID = self.itemData.itemID,

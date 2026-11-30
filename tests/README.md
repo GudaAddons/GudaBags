@@ -62,11 +62,14 @@ hand-built item records.
   Lua pattern (`[`, `(13`), and valid patterns keep working
 
 **Bulk trade add** (`trade_bulk.lua`) — drives the real `Data/BagStacks.lua` and
-`UI/TradeBulkAdd.lua` against a simulated bag, cursor and trade window: the
-largest stacks fill the free slots 1–6 (never slot 7), leftovers and refused
+`UI/TradeBulkAdd.lua` against a simulated bag, cursor and trade window that
+behaves like the live client (a traded item stays locked in its bag slot; the
+trade slot fills only on the server's `TRADE_PLAYER_ITEM_CHANGED`): the largest
+stacks fill the free slots 1–6 (never slot 7), leftovers and refused
 (soulbound) stacks are reported, GudaBags-locked items are skipped, a full
-window moves nothing, and the shortcut is off outside trade, in combat or with
-the setting off.
+window moves nothing, a lost server answer / closed trade / mid-fill error never
+leaves the shortcut stuck, the shortcut is off outside trade, in combat or with
+the setting off, and `BagStacks:GetBulkTarget()` picks mail, trade or nothing.
 
 **Profile import** (`profile_import.lua`) — export → import round trip through
 the real `Core/ProfileManager.lua`, and that hostile import strings (a huge
