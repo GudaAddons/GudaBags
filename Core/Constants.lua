@@ -533,6 +533,7 @@ Constants.DEFAULTS = {
     autoVendorJunk = true,  -- Auto sell gray items at merchants
     autoRepair = false,  -- Auto repair all items at repair-capable merchants
     mailBulkAttach = true,  -- Shift+Right-Click at a mailbox mails every copy of an item
+    tradeBulkAdd = true,  -- Shift+Right-Click while trading adds every copy of an item to the trade
     retailEmptySlots = false,  -- Retail-style empty slot textures; offered wherever
                                -- the client's own slot art is not already Retail's
                                -- (every Classic flavor, plus WoW: Forever)

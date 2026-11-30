@@ -441,11 +441,14 @@ function Tooltip:AddTrackHint(button)
         GameTooltip:AddLine(L["HINT_TRACK"], 0.7, 0.7, 0.7)
     end
 
-    -- The bulk mail shortcut is only actionable at an open mailbox, so only hint
-    -- there rather than advertising it on every tooltip.
+    -- The bulk mail / bulk trade shortcuts are only actionable while their window
+    -- is open, so only hint there rather than advertising them on every tooltip.
     local MailBulkSend = ns:GetModule("MailBulkSend")
+    local TradeBulkAdd = ns:GetModule("TradeBulkAdd")
     if MailBulkSend and MailBulkSend:CanStart() then
         GameTooltip:AddLine(L["HINT_MAIL_BULK"], 0.7, 0.7, 0.7)
+    elseif TradeBulkAdd and TradeBulkAdd:CanStart() then
+        GameTooltip:AddLine(L["HINT_TRADE_BULK"], 0.7, 0.7, 0.7)
     end
 end
 

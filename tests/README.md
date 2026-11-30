@@ -61,6 +61,13 @@ hand-built item records.
 - "Name contains" / icon rules never throw on user text that is not a valid
   Lua pattern (`[`, `(13`), and valid patterns keep working
 
+**Bulk trade add** (`trade_bulk.lua`) — drives the real `Data/BagStacks.lua` and
+`UI/TradeBulkAdd.lua` against a simulated bag, cursor and trade window: the
+largest stacks fill the free slots 1–6 (never slot 7), leftovers and refused
+(soulbound) stacks are reported, GudaBags-locked items are skipped, a full
+window moves nothing, and the shortcut is off outside trade, in combat or with
+the setting off.
+
 **Profile import** (`profile_import.lua`) — export → import round trip through
 the real `Core/ProfileManager.lua`, and that hostile import strings (a huge
 element count, absurd nesting, garbage) are rejected immediately instead of

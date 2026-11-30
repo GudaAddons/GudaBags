@@ -109,6 +109,7 @@ function SettingsSchema.GetGeneral()
         }},
         { type = "row", children = {
             { type = "checkbox", key = "mailBulkAttach", label = L["SETTINGS_MAIL_BULK"], tooltip = L["SETTINGS_MAIL_BULK_TIP"] },
+            { type = "checkbox", key = "tradeBulkAdd", label = L["SETTINGS_TRADE_BULK"], tooltip = L["SETTINGS_TRADE_BULK_TIP"] },
         }},
     }
 end

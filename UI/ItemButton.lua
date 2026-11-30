@@ -1503,16 +1503,16 @@ local function CreateButton(parent)
             return
         end
 
-        -- Complete bulk mail attach (PreClick blocked the template)
-        if self._mailBulkIntercept then
-            local data = self._mailBulkIntercept
-            self._mailBulkIntercept = nil
+        -- Complete bulk mail attach / bulk trade add (PreClick blocked the template)
+        if self._bulkIntercept then
+            local data = self._bulkIntercept
+            self._bulkIntercept = nil
             -- Restore IDs for future clicks
             self.wrapper:SetID(data.bagID)
             self:SetID(data.slot)
-            local MailBulkSend = ns:GetModule("MailBulkSend")
-            if MailBulkSend then
-                MailBulkSend:Start(data.itemID, data.link)
+            local handler = ns:GetModule(data.module)
+            if handler then
+                handler:Start(data.itemID, data.link)
             end
             return
         end
@@ -1790,10 +1790,11 @@ local function CreateButton(parent)
         end
 
         -- Shift+Right-Click at a mailbox: attach every copy of this item across the
-        -- bags (see UI/MailFrame/MailBulkSend.lua). The template would attach a
-        -- single stack, so neuter it and let the OnClick hook run the bulk path.
-        -- CanStart() is false unless a mailbox is open, so an ordinary
-        -- Shift+Right-Click elsewhere never touches the IDs.
+        -- bags (see UI/MailFrame/MailBulkSend.lua). While trading: put every copy
+        -- into the free trade slots (see UI/TradeBulkAdd.lua). The template would
+        -- open the split-stack frame, so neuter it and let the OnClick hook run the
+        -- bulk path. Each CanStart() is false unless its window is open, so an
+        -- ordinary Shift+Right-Click elsewhere never touches the IDs.
         if mouseButton == "RightButton" and IsShiftKeyDown()
            and not IsControlKeyDown() and not IsAltKeyDown()
            and not InCombatLockdown()
@@ -1801,9 +1802,17 @@ local function CreateButton(parent)
            and self.itemData and self.itemData.itemID
            and not self.itemData.isGuildBank
            and not self.itemData.isEmptySlots and not self.itemData.isSoulSlots then
+            local bulkModule
             local MailBulkSend = ns:GetModule("MailBulkSend")
+            local TradeBulkAdd = ns:GetModule("TradeBulkAdd")
             if MailBulkSend and MailBulkSend:CanStart() then
-                self._mailBulkIntercept = {
+                bulkModule = "MailBulkSend"
+            elseif TradeBulkAdd and TradeBulkAdd:CanStart() then
+                bulkModule = "TradeBulkAdd"
+            end
+            if bulkModule then
+                self._bulkIntercept = {
+                    module = bulkModule,
                     bagID = self.itemData.bagID,
                     slot = self.itemData.slot,
                     itemID = self.itemData.itemID,

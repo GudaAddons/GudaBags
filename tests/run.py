@@ -82,7 +82,7 @@ def main():
         # or the passes interleave out of order.
         for name in ("locale_matrix", "expansion_matrix", "search_parser", "category_manager",
                      "profile_import", "guild_prune", "bag_conflicts", "theme_keys",
-                     "forever_identity"):
+                     "forever_identity", "trade_bulk"):
             print("")
             sys.stdout.flush()
             failures += harness_pass(name)
