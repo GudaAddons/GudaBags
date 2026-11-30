@@ -13,7 +13,6 @@ local addonName, ns = ...
 local MailBulkSend = {}
 ns:RegisterModule("MailBulkSend", MailBulkSend)
 
-local Constants = ns.Constants
 local L = ns.L
 local Database = ns:GetModule("Database")
 local Events = ns:GetModule("Events")
@@ -119,45 +118,6 @@ local function CanContinue()
     if not (MailScanner and MailScanner:IsMailboxOpen()) then return false end
     if not (_G.SendMailFrame and _G.SendMailFrame:IsShown()) then return false end
     return true
-end
-
--------------------------------------------------
--- Bag scan
--------------------------------------------------
-
--- Collect every mailable stack of itemID across the player's bags. Mirrors the
--- exclusion rules used by AutoVendorJunk (UI/BagFrame.lua): the addon's own item
--- locks and equipment-set protection are both honoured.
-local function CollectStacks(itemID)
-    local stacks = {}
-    local EquipSets = ns:GetModule("EquipmentSets")
-    local autoLockSets = Database:GetSetting("autoLockSetItems")
-
-    -- BAG_IDS, not PLAYER_BAG_MIN..PLAYER_BAG_MAX: that range stops at 4 and so skips
-    -- the Retail reagent bag (5), which lives in its own Constants.REAGENT_BAG. The
-    -- PreClick intercept has no such limit, so a reagent-bag item used to have its
-    -- native attach suppressed and then find zero stacks here — a silent no-op.
-    for _, bagID in ipairs(Constants.BAG_IDS) do
-        local numSlots = C_Container.GetContainerNumSlots(bagID)
-        for slot = 1, numSlots do
-            local info = C_Container.GetContainerItemInfo(bagID, slot)
-            -- isBound is absent on older clients; when present it lets us skip
-            -- soulbound stacks up front instead of attempting a doomed attach.
-            if info and info.itemID == itemID
-                and not info.isLocked
-                and not info.isBound
-                and not Database:IsItemLocked(info.itemID)
-                and not (autoLockSets and EquipSets and EquipSets:IsInSet(info.itemID)) then
-                stacks[#stacks + 1] = {
-                    bagID = bagID,
-                    slot = slot,
-                    count = info.stackCount or 1,
-                }
-            end
-        end
-    end
-
-    return stacks
 end
 
 -------------------------------------------------
@@ -369,7 +329,8 @@ function MailBulkSend:Start(itemID, itemLink)
         return
     end
 
-    local stacks = CollectStacks(itemID)
+    -- Every mailable stack across the bags (shared exclusions: Data/BagStacks.lua).
+    local stacks = ns:GetModule("BagStacks"):Collect(itemID)
     if #stacks == 0 then return end
 
     local totalItems = 0

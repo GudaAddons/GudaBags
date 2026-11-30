@@ -73,6 +73,7 @@ Data\ItemScanner.lua
 Data\BagScanner.lua
 Data\BankScanner.lua
 Data\EquipmentSets.lua
+Data\BagStacks.lua
 Data\RetailBankScanner.lua
 Data\CurrencyScanner.lua
 
