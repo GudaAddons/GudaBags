@@ -150,8 +150,8 @@ local function GetTooltipText(targetType)
         local isOn = TrackedBar and currentItemID and TrackedBar:IsTracked(currentItemID)
         return isOn and L["TOOLTIP_FLYOUT_TRACK_ON"] or L["TOOLTIP_FLYOUT_TRACK_OFF"]
     elseif targetType == "lock" then
-        local Database = ns:GetModule("Database")
-        local isOn = Database and currentItemID and Database:IsItemLocked(currentItemID)
+        local ItemButton = ns:GetModule("ItemButton")
+        local isOn = ItemButton and currentItemID and ItemButton:IsItemProtected(currentItemID)
         return isOn and L["TOOLTIP_FLYOUT_LOCK_ON"] or L["TOOLTIP_FLYOUT_LOCK_OFF"]
     elseif targetType == "pin" then
         local Database = ns:GetModule("Database")
@@ -278,7 +278,8 @@ UpdateButtonState = function()
     end
 
     tint("track", TrackedBar and currentItemID and TrackedBar:IsTracked(currentItemID))
-    tint("lock",  Database and currentItemID and Database:IsItemLocked(currentItemID))
+    local ItemButton = ns:GetModule("ItemButton")
+    tint("lock",  ItemButton and currentItemID and ItemButton:IsItemProtected(currentItemID))
     tint("pin",   Database and currentBagID and currentSlot and Database:IsPinnedSlot(currentBagID, currentSlot))
     tint("junk",  Database and currentItemID and Database:IsItemMarkedJunk(currentItemID))
 end
@@ -385,9 +386,13 @@ function DragFlyoutBar:HandleDrop(targetType)
         end
 
     elseif targetType == "lock" then
+        local _, _, link = GetCursorInfo()
         ClearCursor()
-        if Database then
-            Database:ToggleItemLock(itemID)
+        -- Same toggle as Ctrl+Right-Click: also handles auto-locked equipment
+        -- set items, which a plain ToggleItemLock could never unprotect.
+        local ItemButton = ns:GetModule("ItemButton")
+        if ItemButton then
+            ItemButton:ToggleItemProtection(itemID, link)
         end
         if BagFrame then
             BagFrame:Refresh()

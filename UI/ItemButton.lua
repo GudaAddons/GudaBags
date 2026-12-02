@@ -321,19 +321,18 @@ local function RefreshAllLockIcons()
     end
 end
 
--- Ctrl+Right-Click lock toggle, shared by the item button's OnClick hook and the
--- merchant overlay (which sits on top of protected items and would otherwise eat
--- the click, making a locked item impossible to unlock while a vendor is open).
--- Equipment set items toggle their set-protection exception instead of a manual lock.
-local function ToggleButtonLock(button)
-    local itemData = button.itemData
-    if not itemData or not itemData.itemID then return end
+-- The one lock toggle, shared by Ctrl+Right-Click (item button OnClick hook and the
+-- merchant overlay, which would otherwise eat the click) and the drag flyout's LOCK
+-- target. Equipment set items toggle their set-protection exception instead of a
+-- manual lock — a manual lock alone can never unprotect them.
+local function ToggleItemProtection(itemID, itemRef)
+    if not itemID then return end
     local L = ns.L
-    local itemRef = itemData.link or itemData.name or ""
+    itemRef = itemRef or ""
     if Database:GetSetting("autoLockSetItems") then
         local EquipSets = ns:GetModule("EquipmentSets")
-        if EquipSets and EquipSets:IsInSet(itemData.itemID) then
-            if Database:ToggleSetProtectionException(itemData.itemID) then
+        if EquipSets and EquipSets:IsInSet(itemID) then
+            if Database:ToggleSetProtectionException(itemID) then
                 ns:Print(string.format(L["ITEM_SET_PROTECTION_REMOVED"], itemRef))
             else
                 ns:Print(string.format(L["ITEM_SET_PROTECTION_RESTORED"], itemRef))
@@ -342,12 +341,26 @@ local function ToggleButtonLock(button)
             return
         end
     end
-    if Database:ToggleItemLock(itemData.itemID) then
+    if Database:ToggleItemLock(itemID) then
         ns:Print(string.format(L["ITEM_LOCKED"], itemRef))
     else
         ns:Print(string.format(L["ITEM_UNLOCKED"], itemRef))
     end
     RefreshAllLockIcons()
+end
+
+local function ToggleButtonLock(button)
+    local itemData = button.itemData
+    if not itemData or not itemData.itemID then return end
+    ToggleItemProtection(itemData.itemID, itemData.link or itemData.name)
+end
+
+function ItemButton:ToggleItemProtection(itemID, itemRef)
+    ToggleItemProtection(itemID, itemRef)
+end
+
+function ItemButton:IsItemProtected(itemID)
+    return IsItemProtected(itemID)
 end
 
 -- Alt+Right-Click slot pin toggle, shared like ToggleButtonLock (requires GudaBags sort on Retail)
