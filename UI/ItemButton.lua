@@ -469,29 +469,46 @@ local function UpdateSellCatcher()
         if sellCatcher then sellCatcher:Hide() end
         return
     end
+    if not sellCatcher then return end
     local cursorType, itemID = GetCursorInfo()
     if cursorType == "item" and itemID and IsItemProtected(itemID) then
-        if not sellCatcher then
-            sellCatcher = CreateFrame("Frame", nil, MerchantFrame)
-            sellCatcher:SetAllPoints(MerchantFrame)
-            sellCatcher:EnableMouse(true)
-            sellCatcher:SetScript("OnMouseUp", RejectCursorSale)
-            sellCatcher:SetScript("OnReceiveDrag", RejectCursorSale)
-        end
         sellCatcher:SetFrameLevel(MerchantFrame:GetFrameLevel() + 100)
         sellCatcher:Show()
-    elseif sellCatcher then
+    else
         sellCatcher:Hide()
     end
 end
 
-cursorWatch:SetScript("OnEvent", UpdateSellCatcher)
+-- Created up front (MerchantFrame is part of the base UI, loaded before addons)
+-- so no frame is ever created in combat; MERCHANT_SHOW retries out of combat
+-- only if MerchantFrame did not exist yet.
+local function EnsureSellCatcher()
+    if sellCatcher or not MerchantFrame or InCombatLockdown() then return end
+    sellCatcher = CreateFrame("Frame", nil, MerchantFrame)
+    sellCatcher:SetAllPoints(MerchantFrame)
+    sellCatcher:EnableMouse(true)
+    sellCatcher:SetScript("OnMouseUp", RejectCursorSale)
+    sellCatcher:SetScript("OnReceiveDrag", RejectCursorSale)
+    sellCatcher:Hide()
+end
+EnsureSellCatcher()
 
--- Cursor events are only watched while a vendor is open. CURSOR_CHANGED is not
--- on every client; ITEM_LOCK_CHANGED (fired on pickup and put-down) covers it.
+cursorWatch:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_ENABLED" then
+        -- Overlays first shown in combat skipped SetPassThroughButtons; apply it now
+        RefreshAllLockIcons()
+        return
+    end
+    UpdateSellCatcher()
+end)
+
+-- Watched only while a vendor is open. CURSOR_CHANGED is not on every client;
+-- ITEM_LOCK_CHANGED (fired on pickup and put-down) covers it.
 local function SetCursorWatch(enabled)
     if enabled then
+        EnsureSellCatcher()
         cursorWatch:RegisterEvent("ITEM_LOCK_CHANGED")
+        cursorWatch:RegisterEvent("PLAYER_REGEN_ENABLED")
         pcall(cursorWatch.RegisterEvent, cursorWatch, "CURSOR_CHANGED")
     else
         cursorWatch:UnregisterAllEvents()
@@ -515,10 +532,7 @@ do
         end
         -- Overlays will be shown/hidden via UpdateUserLockIcon or next button update
         -- Force refresh lock icons on all visible buttons
-        local BagFrame = ns:GetModule("BagFrame")
-        if BagFrame and BagFrame.RefreshLockIcons then BagFrame:RefreshLockIcons() end
-        local BankFrame = ns:GetModule("BankFrame")
-        if BankFrame and BankFrame.RefreshLockIcons then BankFrame:RefreshLockIcons() end
+        RefreshAllLockIcons()
     end)
 end
 
