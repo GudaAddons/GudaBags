@@ -416,6 +416,12 @@ local function UpdateMerchantOverlay(button)
     if merchantProtectionActive and button.itemData and button.itemData.itemID and IsItemProtected(button.itemData.itemID) then
         local overlay = CreateMerchantOverlay(button)
         overlay:SetFrameLevel(button:GetFrameLevel() + 20)
+        -- Let left-button input (pick up, drag, shift-link) reach the item below;
+        -- the overlay only needs right-clicks. Not done in combat, so an overlay
+        -- first shown in combat picks it up at the next out-of-combat update.
+        if not overlay.leftPassThrough and overlay.SetPassThroughButtons and not InCombatLockdown() then
+            overlay.leftPassThrough = pcall(overlay.SetPassThroughButtons, overlay, "LeftButton")
+        end
         overlay:Show()
         merchantOverlayButtons[button] = true
     else
@@ -426,12 +432,67 @@ local function UpdateMerchantOverlay(button)
     end
 end
 
+-- Item overlays let left-button input through (so locked items can still be
+-- moved at a vendor), which means a protected item can reach the cursor and be
+-- dropped on the vendor window, where Blizzard sells whatever the cursor holds.
+-- While that is the case, an add-on-owned catcher covers the vendor window and
+-- puts the item back instead. Blizzard's merchant code is never hooked.
+local sellCatcher
+local cursorWatch = CreateFrame("Frame")
+
+local function RejectCursorSale()
+    local cursorType, itemID, link = GetCursorInfo()
+    if cursorType == "item" and itemID then
+        ns:Print(string.format(ns.L["ITEM_LOCKED_CANNOT_SELL"], link or select(2, GetItemInfo(itemID)) or ""))
+    end
+    ClearCursor()
+    sellCatcher:Hide()
+end
+
+local function UpdateSellCatcher()
+    -- No IsShown() check: MERCHANT_SHOW can reach us before Blizzard shows the
+    -- frame, and a child of a hidden MerchantFrame is hidden anyway.
+    if not merchantProtectionActive or not MerchantFrame then
+        if sellCatcher then sellCatcher:Hide() end
+        return
+    end
+    local cursorType, itemID = GetCursorInfo()
+    if cursorType == "item" and itemID and IsItemProtected(itemID) then
+        if not sellCatcher then
+            sellCatcher = CreateFrame("Frame", nil, MerchantFrame)
+            sellCatcher:SetAllPoints(MerchantFrame)
+            sellCatcher:EnableMouse(true)
+            sellCatcher:SetScript("OnMouseUp", RejectCursorSale)
+            sellCatcher:SetScript("OnReceiveDrag", RejectCursorSale)
+        end
+        sellCatcher:SetFrameLevel(MerchantFrame:GetFrameLevel() + 100)
+        sellCatcher:Show()
+    elseif sellCatcher then
+        sellCatcher:Hide()
+    end
+end
+
+cursorWatch:SetScript("OnEvent", UpdateSellCatcher)
+
+-- Cursor events are only watched while a vendor is open. CURSOR_CHANGED is not
+-- on every client; ITEM_LOCK_CHANGED (fired on pickup and put-down) covers it.
+local function SetCursorWatch(enabled)
+    if enabled then
+        cursorWatch:RegisterEvent("ITEM_LOCK_CHANGED")
+        pcall(cursorWatch.RegisterEvent, cursorWatch, "CURSOR_CHANGED")
+    else
+        cursorWatch:UnregisterAllEvents()
+    end
+    UpdateSellCatcher()
+end
+
 do
     local merchantFrame = CreateFrame("Frame")
     merchantFrame:RegisterEvent("MERCHANT_SHOW")
     merchantFrame:RegisterEvent("MERCHANT_CLOSED")
     merchantFrame:SetScript("OnEvent", function(self, event)
         merchantProtectionActive = (event == "MERCHANT_SHOW")
+        SetCursorWatch(merchantProtectionActive)
         if not merchantProtectionActive then
             -- Hide all overlays
             for button in pairs(merchantOverlayButtons) do
