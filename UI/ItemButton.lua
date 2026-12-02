@@ -310,6 +310,65 @@ do
     end)
 end
 
+local function RefreshAllLockIcons()
+    local BagFrame = ns:GetModule("BagFrame")
+    if BagFrame and BagFrame.RefreshLockIcons then
+        BagFrame:RefreshLockIcons()
+    end
+    local BankFrame = ns:GetModule("BankFrame")
+    if BankFrame and BankFrame.RefreshLockIcons then
+        BankFrame:RefreshLockIcons()
+    end
+end
+
+-- Ctrl+Right-Click lock toggle, shared by the item button's OnClick hook and the
+-- merchant overlay (which sits on top of protected items and would otherwise eat
+-- the click, making a locked item impossible to unlock while a vendor is open).
+-- Equipment set items toggle their set-protection exception instead of a manual lock.
+local function ToggleButtonLock(button)
+    local itemData = button.itemData
+    if not itemData or not itemData.itemID then return end
+    local L = ns.L
+    local itemRef = itemData.link or itemData.name or ""
+    if Database:GetSetting("autoLockSetItems") then
+        local EquipSets = ns:GetModule("EquipmentSets")
+        if EquipSets and EquipSets:IsInSet(itemData.itemID) then
+            if Database:ToggleSetProtectionException(itemData.itemID) then
+                ns:Print(string.format(L["ITEM_SET_PROTECTION_REMOVED"], itemRef))
+            else
+                ns:Print(string.format(L["ITEM_SET_PROTECTION_RESTORED"], itemRef))
+            end
+            RefreshAllLockIcons()
+            return
+        end
+    end
+    if Database:ToggleItemLock(itemData.itemID) then
+        ns:Print(string.format(L["ITEM_LOCKED"], itemRef))
+    else
+        ns:Print(string.format(L["ITEM_UNLOCKED"], itemRef))
+    end
+    RefreshAllLockIcons()
+end
+
+-- Alt+Right-Click slot pin toggle, shared like ToggleButtonLock (requires GudaBags sort on Retail)
+local function ToggleButtonPin(button)
+    if ns.IsRetail and not Database:GetSetting("gudaSort") then
+        return
+    end
+    local itemData = button.itemData
+    if itemData and itemData.bagID ~= nil and itemData.slot and not itemData.isGuildBank then
+        Database:TogglePinnedSlot(itemData.bagID, itemData.slot)
+        local BagFrame = ns:GetModule("BagFrame")
+        if BagFrame and BagFrame.RefreshPinIcons then
+            BagFrame:RefreshPinIcons()
+        end
+        local BankFrame = ns:GetModule("BankFrame")
+        if BankFrame and BankFrame.RefreshPinIcons then
+            BankFrame:RefreshPinIcons()
+        end
+    end
+end
+
 -- Protect locked items from being sold at merchant
 -- Uses overlay frames on protected buttons that intercept right-clicks while merchant is open
 local merchantProtectionActive = false
@@ -323,6 +382,17 @@ local function CreateMerchantOverlay(button)
     overlay:RegisterForClicks("RightButtonUp")
     overlay:SetScript("OnClick", function(self)
         local parent = self:GetParent()
+        -- Modified clicks never sell, so let lock/pin toggles through
+        if not parent.isReadOnly then
+            if IsAltKeyDown() then
+                ToggleButtonPin(parent)
+                return
+            end
+            if IsControlKeyDown() then
+                ToggleButtonLock(parent)
+                return
+            end
+        end
         if parent.itemData and parent.itemData.itemID then
             local L = ns.L
             ns:Print(string.format(L["ITEM_LOCKED_CANNOT_SELL"], parent.itemData.link or parent.itemData.name or ""))
@@ -1539,67 +1609,13 @@ local function CreateButton(parent)
 
             -- Lock/unlock item with Ctrl+Right-Click
             if mouseButton == "RightButton" and IsControlKeyDown() and not IsAltKeyDown() and not self.isReadOnly then
-                if self.itemData and self.itemData.itemID then
-                    local Database = ns:GetModule("Database")
-                    -- Equipment set items: toggle exception instead of manual lock
-                    if Database:GetSetting("autoLockSetItems") then
-                        local EquipSets = ns:GetModule("EquipmentSets")
-                        if EquipSets and EquipSets:IsInSet(self.itemData.itemID) then
-                            local isNowExcepted = Database:ToggleSetProtectionException(self.itemData.itemID)
-                            local L = ns.L
-                            local itemRef = self.itemData.link or self.itemData.name or ""
-                            if isNowExcepted then
-                                ns:Print(string.format(L["ITEM_SET_PROTECTION_REMOVED"], itemRef))
-                            else
-                                ns:Print(string.format(L["ITEM_SET_PROTECTION_RESTORED"], itemRef))
-                            end
-                            local BagFrame = ns:GetModule("BagFrame")
-                            if BagFrame and BagFrame.RefreshLockIcons then
-                                BagFrame:RefreshLockIcons()
-                            end
-                            local BankFrame = ns:GetModule("BankFrame")
-                            if BankFrame and BankFrame.RefreshLockIcons then
-                                BankFrame:RefreshLockIcons()
-                            end
-                            return
-                        end
-                    end
-                    local isNowLocked = Database:ToggleItemLock(self.itemData.itemID)
-                    local L = ns.L
-                    if isNowLocked then
-                        ns:Print(string.format(L["ITEM_LOCKED"], self.itemData.link or self.itemData.name or ""))
-                    else
-                        ns:Print(string.format(L["ITEM_UNLOCKED"], self.itemData.link or self.itemData.name or ""))
-                    end
-                    local BagFrame = ns:GetModule("BagFrame")
-                    if BagFrame and BagFrame.RefreshLockIcons then
-                        BagFrame:RefreshLockIcons()
-                    end
-                    local BankFrame = ns:GetModule("BankFrame")
-                    if BankFrame and BankFrame.RefreshLockIcons then
-                        BankFrame:RefreshLockIcons()
-                    end
-                end
+                ToggleButtonLock(self)
                 return
             end
 
             -- Pin/unpin slot with Alt+Right-Click (requires GudaBags sort on Retail)
             if mouseButton == "RightButton" and IsAltKeyDown() and not self.isReadOnly then
-                if ns.IsRetail and not ns:GetModule("Database"):GetSetting("gudaSort") then
-                    return
-                end
-                if self.itemData and self.itemData.bagID ~= nil and self.itemData.slot and not self.itemData.isGuildBank then
-                    local Database = ns:GetModule("Database")
-                    Database:TogglePinnedSlot(self.itemData.bagID, self.itemData.slot)
-                    local BagFrame = ns:GetModule("BagFrame")
-                    if BagFrame and BagFrame.RefreshPinIcons then
-                        BagFrame:RefreshPinIcons()
-                    end
-                    local BankFrame = ns:GetModule("BankFrame")
-                    if BankFrame and BankFrame.RefreshPinIcons then
-                        BankFrame:RefreshPinIcons()
-                    end
-                end
+                ToggleButtonPin(self)
                 return
             end
 
