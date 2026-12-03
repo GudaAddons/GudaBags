@@ -1672,6 +1672,20 @@ local function CreateButton(parent)
             return
         end
 
+        -- Complete legacy auction house listing (PreClick blocked the template)
+        if self._auctionIntercept then
+            local data = self._auctionIntercept
+            self._auctionIntercept = nil
+            -- Restore IDs for future clicks
+            self.wrapper:SetID(data.bagID)
+            self:SetID(data.slot)
+            local AuctionSell = ns:GetModule("AuctionSell")
+            if AuctionSell then
+                AuctionSell:PostFromBag(data.bagID, data.slot)
+            end
+            return
+        end
+
         -- Wrap in pcall to prevent errors from breaking item interaction
         local success, err = pcall(function()
             -- Handle shift-click to link items in chat for read-only items (cached/view mode)
@@ -1915,6 +1929,23 @@ local function CreateButton(parent)
                 }
                 -- SetID(0) blocks the secure template's default UseContainerItem
                 -- Wrapped in pcall to contain any taint propagation
+                pcall(function()
+                    self.wrapper:SetID(0)
+                    self:SetID(0)
+                end)
+            end
+        end
+
+        -- Plain right-click at the legacy auction house window: list the item
+        -- (Create Auction slot) instead of using/equipping it. The modern window
+        -- already does this through the template, so this only fires on flavors
+        -- with the old AuctionFrame.
+        if mouseButton == "RightButton" and not IsModifiedClick()
+           and not self.isReadOnly and not self.isEmptySlotButton then
+            local AuctionSell = ns:GetModule("AuctionSell")
+            if AuctionSell and AuctionSell:ShouldInterceptRightClick(self.itemData) then
+                self._auctionIntercept = { bagID = self.itemData.bagID, slot = self.itemData.slot }
+                -- SetID(0) blocks the secure template's default UseContainerItem
                 pcall(function()
                     self.wrapper:SetID(0)
                     self:SetID(0)

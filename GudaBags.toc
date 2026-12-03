@@ -103,6 +103,7 @@ UI\IconButton.lua
 UI\Tooltip.lua
 UI\CategoryHeaderPool.lua
 UI\ItemButton.lua
+UI\AuctionSell.lua
 UI\CharacterDropdown.lua
 
 # Header Components
