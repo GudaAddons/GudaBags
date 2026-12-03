@@ -132,6 +132,14 @@ for event, info in pairs(WINDOW_EVENTS) do
     end, SituationFade)
 end
 
+-- MAIL_CLOSED doesn't always reach add-ons (see the CloseAllBags note in
+-- UI/BagFrame.lua), so the mailbox window hiding also counts as closing it.
+if MailFrame and MailFrame.HookScript then
+    MailFrame:HookScript("OnHide", function()
+        SetOpen("mail", false)
+    end)
+end
+
 -- Bag contents changed under an open mail/trade window: drop the tooltip answers
 -- for slots whose item may have moved.
 Events:Register("BAG_UPDATE_DELAYED", function()

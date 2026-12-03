@@ -61,6 +61,10 @@ function InCombatLockdown() return false end
 LoadFile("Core/Constants.lua")
 ns.Constants.IsPlayerBagID = function(bagID) return bagID >= 0 and bagID <= 4 end
 LoadFile("UI/AuctionSell.lua")
+-- Blizzard's mailbox window: its OnHide is the reliable mail-close signal
+local mailOnHide
+MailFrame = {HookScript = function(_, script, fn) if script == "OnHide" then mailOnHide = fn end end}
+
 LoadFile("UI/SituationFade.lua")
 
 local AuctionSell = ns:GetModule("AuctionSell")
@@ -145,5 +149,17 @@ Fire("MERCHANT_CLOSED")
 T.check("back to trade", SituationFade:GetSituation() == "trade")
 Fire("TRADE_CLOSED")
 T.check("none left", SituationFade:GetSituation() == nil)
+
+print("")
+print("Mailbox closing without MAIL_CLOSED still clears the fade:")
+Fire("MAIL_SHOW")
+T.check("mail open", SituationFade:GetSituation() == "mail")
+local beforeReapply = reapplied
+mailOnHide()
+FlushTimers()
+T.check("window hide closes mail", SituationFade:GetSituation() == nil)
+T.check("bags re-dimmed (un-faded)", reapplied > beforeReapply)
+Fire("MAIL_CLOSED")  -- a late event after the hide is harmless
+T.check("still closed", SituationFade:GetSituation() == nil)
 
 T.finish("open-window fade and auction listing behave")
