@@ -33,15 +33,29 @@ local function getStat(label)
     return s
 end
 
+-- Dev listener: a local development addon (never released) can receive every
+-- marker as it happens, whether or not the profiler is on, to keep its own
+-- persistent performance logs. Without one this costs a nil check per marker.
+-- listener(kind, label, n): kind is "start", "stop" or "bump".
+local devListener = nil
+
+_G.GudaBags = _G.GudaBags or {}
+_G.GudaBags.Dev = _G.GudaBags.Dev or {}
+function _G.GudaBags.Dev.SetListener(fn)
+    devListener = type(fn) == "function" and fn or nil
+end
+
 -- Begin timing a named phase. Pair with ns:ProfileStop(label).
 -- Calling Start/Stop repeatedly with the same label accumulates (count sums,
 -- total sums, max tracks the worst single occurrence) — ideal for per-item work.
 function ns:ProfileStart(label)
+    if devListener then devListener("start", label) end
     if not self.profileMode then return end
     starts[label] = GetTime()
 end
 
 function ns:ProfileStop(label)
+    if devListener then devListener("stop", label) end
     if not self.profileMode then return end
     local st = starts[label]
     if not st then return end
@@ -64,6 +78,7 @@ end
 
 -- Bump a plain counter (cache hit/miss, event count, ...). No timing.
 function ns:ProfileBump(label, n)
+    if devListener then devListener("bump", label, n or 1) end
     if not self.profileMode then return end
     local s = getStat(label)
     s.count = s.count + (n or 1)

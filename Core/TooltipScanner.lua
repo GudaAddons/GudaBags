@@ -38,6 +38,7 @@ end
 function TooltipScanner:SetBagItem(bagID, slotID)
     if not bagID or not slotID then return false end
 
+    ns:ProfileStart("tooltip.render")
     local tooltip = self:GetTooltip()
     tooltip:SetOwner(WorldFrame, "ANCHOR_NONE")
     tooltip:ClearLines()
@@ -54,6 +55,7 @@ function TooltipScanner:SetBagItem(bagID, slotID)
     else
         tooltip:SetBagItem(bagID, slotID)
     end
+    ns:ProfileStop("tooltip.render")
 
     return tooltip:NumLines() and tooltip:NumLines() > 0
 end

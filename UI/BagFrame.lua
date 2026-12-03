@@ -1656,6 +1656,14 @@ function BagFrame:Show()
     if canFast and CountLiveFreeSlots() ~= heldFreeSlots then
         ns:Debug("BagFrame: free slots changed while hidden, rebuilding")
         canFast = false
+        ns:ProfileBump("show.full.freeSlots")
+    elseif not canFast and not frame:IsShown() then
+        -- Why the fast reopen was skipped (perf logs)
+        ns:ProfileBump(not heldHidden and "show.full.notHeld"
+            or not layoutCached and "show.full.noLayout"
+            or dirtyWhileHidden and "show.full.dirty"
+            or categoryLayoutStale and "show.full.stale"
+            or "show.full.other")
     end
     if canFast then
         heldHidden = false
@@ -1704,6 +1712,7 @@ function BagFrame:Show()
     -- category render chunk.
     ns:ProfileStart(InCombatLockdown() and "show.total.combat" or "show.total")
     ns:ProfileStart("show.releaseHeld")
+    if heldHidden then ns:ProfileBump("show.releasedButtons", #itemButtons) end
     self:ReleaseHeld()
     ns:ProfileStop("show.releaseHeld")
     heldHidden = false
