@@ -3387,7 +3387,7 @@ Events:Register("ITEM_LOCK_CHANGED", function(event, bagID, slotID)
                 -- Empty categories are offered beside the frame; the layout itself
                 -- is left untouched, so nothing moves under the cursor.
                 local viewType = Database:GetSetting("bagViewType") or "single"
-                if viewType == "category" then
+                if viewType == "category" and Database:GetSetting("showCategoryFlyout") then
                     local CategoryFlyout = ns:GetModule("CategoryFlyout")
                     if CategoryFlyout then
                         CategoryFlyout:Show(frame, LayoutEngine:GetEmptyDropTargetCategories(lastCategorySections))

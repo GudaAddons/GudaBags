@@ -6257,3 +6257,112 @@ L["SEARCH_HELP_LEVEL"] = "Livello oggetto / livello richiesto"
 L["SEARCH_HELP_KEYWORDS"] = "Parole chiave"
 L["SEARCH_HELP_COMBINE"] = "Combina i termini per restringere la ricerca"
 L["BAG_CONFLICT_TEXT"] = "Un altro addon per le borse (%s) è in conflitto con GudaBags. Vuoi disattivarlo?"
+
+-------------------------------------------------
+-- Category drop panel settings (all locales)
+-------------------------------------------------
+
+-- Fields, in order: panel label, panel tip, compact label, compact tip,
+-- position label, position tip, then Auto and the eight positions.
+local CATEGORY_FLYOUT_KEYS = {
+    "SETTINGS_SHOW_CATEGORY_FLYOUT", "SETTINGS_SHOW_CATEGORY_FLYOUT_TIP",
+    "SETTINGS_CATEGORY_FLYOUT_COMPACT", "SETTINGS_CATEGORY_FLYOUT_COMPACT_TIP",
+    "SETTINGS_CATEGORY_FLYOUT_POSITION", "SETTINGS_CATEGORY_FLYOUT_POSITION_TIP",
+    "SETTINGS_POSITION_AUTO",
+    "SETTINGS_POSITION_LEFT_TOP", "SETTINGS_POSITION_LEFT_BOTTOM",
+    "SETTINGS_POSITION_RIGHT_TOP", "SETTINGS_POSITION_RIGHT_BOTTOM",
+    "SETTINGS_POSITION_TOP_LEFT", "SETTINGS_POSITION_TOP_RIGHT",
+    "SETTINGS_POSITION_BOTTOM_LEFT", "SETTINGS_POSITION_BOTTOM_RIGHT",
+}
+
+local CATEGORY_FLYOUT_TEXT = {
+    enUS = {
+        "Category drop panel", "Show empty categories beside the bag while dragging an item in Category view, so you can assign it to one",
+        "Compact drop panel", "Show only category icons in the drop panel; the name appears on hover",
+        "Drop panel position", "Where the category drop panel opens. Auto picks the side of the bag with room; a fixed position moves to the opposite side when it does not fit on screen",
+        "Auto",
+        "Left - Top", "Left - Bottom", "Right - Top", "Right - Bottom",
+        "Top - Left", "Top - Right", "Bottom - Left", "Bottom - Right",
+    },
+    frFR = {
+        "Panneau de dépôt de catégorie", "Afficher les catégories vides à côté du sac lors du glisser d'un objet en vue Catégories, pour l'y assigner",
+        "Panneau de dépôt compact", "N'afficher que les icônes des catégories ; le nom apparaît au survol",
+        "Position du panneau de dépôt", "Où s'ouvre le panneau de dépôt. Auto choisit le côté du sac qui a de la place ; une position fixe passe de l'autre côté si elle ne tient pas à l'écran",
+        "Auto",
+        "Gauche - Haut", "Gauche - Bas", "Droite - Haut", "Droite - Bas",
+        "Haut - Gauche", "Haut - Droite", "Bas - Gauche", "Bas - Droite",
+    },
+    deDE = {
+        "Kategorie-Ablagefeld", "Leere Kategorien neben der Tasche anzeigen, während ein Gegenstand in der Kategorieansicht gezogen wird, um ihn zuzuweisen",
+        "Kompaktes Ablagefeld", "Nur Kategorie-Symbole anzeigen; der Name erscheint beim Überfahren",
+        "Position des Ablagefelds", "Wo das Ablagefeld erscheint. Auto wählt die Taschenseite mit Platz; eine feste Position wechselt zur Gegenseite, wenn sie nicht auf den Bildschirm passt",
+        "Auto",
+        "Links - Oben", "Links - Unten", "Rechts - Oben", "Rechts - Unten",
+        "Oben - Links", "Oben - Rechts", "Unten - Links", "Unten - Rechts",
+    },
+    ruRU = {
+        "Панель категорий", "Показывать пустые категории рядом с сумкой при перетаскивании предмета в режиме категорий, чтобы назначить его",
+        "Компактная панель категорий", "Показывать только значки категорий; название появляется при наведении",
+        "Положение панели категорий", "Где открывается панель категорий. Авто выбирает сторону сумки, где есть место; фиксированное положение меняется на противоположное, если панель не помещается на экране",
+        "Авто",
+        "Слева - сверху", "Слева - снизу", "Справа - сверху", "Справа - снизу",
+        "Сверху - слева", "Сверху - справа", "Снизу - слева", "Снизу - справа",
+    },
+    ptBR = {
+        "Painel de categorias", "Mostrar categorias vazias ao lado da bolsa ao arrastar um item na visão de Categorias, para atribuí-lo",
+        "Painel de categorias compacto", "Mostrar apenas os ícones das categorias; o nome aparece ao passar o mouse",
+        "Posição do painel de categorias", "Onde o painel de categorias abre. Auto escolhe o lado da bolsa com espaço; uma posição fixa muda para o lado oposto se não couber na tela",
+        "Auto",
+        "Esquerda - Topo", "Esquerda - Base", "Direita - Topo", "Direita - Base",
+        "Topo - Esquerda", "Topo - Direita", "Base - Esquerda", "Base - Direita",
+    },
+    esES = {
+        "Panel de categorías", "Mostrar las categorías vacías junto a la mochila al arrastrar un objeto en la vista de Categorías, para asignarlo",
+        "Panel de categorías compacto", "Mostrar solo los iconos de las categorías; el nombre aparece al pasar el ratón",
+        "Posición del panel de categorías", "Dónde se abre el panel de categorías. Auto elige el lado de la mochila con espacio; una posición fija cambia al lado opuesto si no cabe en la pantalla",
+        "Auto",
+        "Izquierda - Arriba", "Izquierda - Abajo", "Derecha - Arriba", "Derecha - Abajo",
+        "Arriba - Izquierda", "Arriba - Derecha", "Abajo - Izquierda", "Abajo - Derecha",
+    },
+    zhTW = {
+        "分類放置面板", "在分類檢視中拖曳物品時，於背包旁顯示空的分類以便指派",
+        "精簡分類面板", "只顯示分類圖示；滑鼠移上時顯示名稱",
+        "分類面板位置", "分類放置面板的開啟位置。自動會選擇背包旁有空間的一側；固定位置在螢幕放不下時會改到另一側",
+        "自動",
+        "左 - 上", "左 - 下", "右 - 上", "右 - 下",
+        "上 - 左", "上 - 右", "下 - 左", "下 - 右",
+    },
+    zhCN = {
+        "分类放置面板", "在分类视图中拖动物品时，在背包旁显示空分类以便指定",
+        "紧凑分类面板", "只显示分类图标；鼠标悬停时显示名称",
+        "分类面板位置", "分类放置面板的打开位置。自动会选择背包旁有空间的一侧；固定位置在屏幕放不下时会换到另一侧",
+        "自动",
+        "左 - 上", "左 - 下", "右 - 上", "右 - 下",
+        "上 - 左", "上 - 右", "下 - 左", "下 - 右",
+    },
+    koKR = {
+        "카테고리 놓기 패널", "카테고리 보기에서 아이템을 끄는 동안 가방 옆에 빈 카테고리를 표시하여 지정할 수 있게 합니다",
+        "간소한 카테고리 패널", "카테고리 아이콘만 표시합니다. 마우스를 올리면 이름이 나타납니다",
+        "카테고리 패널 위치", "카테고리 놓기 패널이 열리는 위치입니다. 자동은 공간이 있는 가방 쪽을 선택하며, 고정 위치는 화면에 맞지 않으면 반대쪽으로 바뀝니다",
+        "자동",
+        "왼쪽 - 위", "왼쪽 - 아래", "오른쪽 - 위", "오른쪽 - 아래",
+        "위 - 왼쪽", "위 - 오른쪽", "아래 - 왼쪽", "아래 - 오른쪽",
+    },
+    itIT = {
+        "Pannello categorie", "Mostra le categorie vuote accanto alla borsa mentre trascini un oggetto nella vista Categorie, per assegnarlo",
+        "Pannello categorie compatto", "Mostra solo le icone delle categorie; il nome appare al passaggio del mouse",
+        "Posizione del pannello categorie", "Dove si apre il pannello delle categorie. Auto sceglie il lato della borsa con spazio; una posizione fissa passa al lato opposto se non entra nello schermo",
+        "Auto",
+        "Sinistra - Alto", "Sinistra - Basso", "Destra - Alto", "Destra - Basso",
+        "Alto - Sinistra", "Alto - Destra", "Basso - Sinistra", "Basso - Destra",
+    },
+}
+-- Spanish (Mexico) uses the esES text, as for every other string
+CATEGORY_FLYOUT_TEXT.esMX = CATEGORY_FLYOUT_TEXT.esES
+
+for locale, texts in pairs(CATEGORY_FLYOUT_TEXT) do
+    local target = Locales[locale]
+    for i, key in ipairs(CATEGORY_FLYOUT_KEYS) do
+        target[key] = texts[i]
+    end
+end

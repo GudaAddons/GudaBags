@@ -508,6 +508,10 @@ Constants.DEFAULTS = {
     hoverBagline = (Expansion and Expansion.IsForever) or false,
     showFooter = true,
     showDragFlyout = true,
+    -- Empty-category drop panel beside the bag while dragging (category view)
+    showCategoryFlyout = true,
+    categoryFlyoutPosition = "auto",
+    categoryFlyoutCompact = true,
     showTooltipCounts = true,
     -- Header button visibility (see UI/Components/HeaderButtonVisibility.lua)
     showHeaderCharacters = true,

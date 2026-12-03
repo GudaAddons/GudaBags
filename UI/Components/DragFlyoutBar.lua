@@ -336,6 +336,13 @@ function DragFlyoutBar:OnDragStart(itemID, bagID, slot, source)
     bar:Show()
 end
 
+-- The bar while it is on screen, else nil. CategoryFlyout stacks above it when
+-- both sit on top of the bag.
+function DragFlyoutBar:GetShownBar()
+    if bar and bar:IsShown() then return bar end
+    return nil
+end
+
 function DragFlyoutBar:OnDragEnd()
     self:Hide(false)
 end

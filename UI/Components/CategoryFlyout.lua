@@ -25,6 +25,8 @@ local COL_WIDTH = 180
 local COL_SPACING = 6
 local PADDING = 6
 local FRAME_GAP = 2
+-- Compact style: icon-only square tiles, the name lives in the tooltip
+local COMPACT_SIZE = 40
 local DEFAULT_ICON = "Interface\\AddOns\\GudaBags\\Assets\\plus.png"
 local WHITE = "Interface\\Buttons\\WHITE8x8"
 
@@ -145,6 +147,7 @@ local function CreateRow(index)
     local iconHolder = CreateFrame("Frame", nil, row)
     iconHolder:SetSize(ICON_HOVER_SIZE + 2, ICON_HOVER_SIZE + 2)
     iconHolder:SetPoint("LEFT", row, "LEFT", 5, 0)
+    row.iconHolder = iconHolder
 
     local iconBorder = row:CreateTexture(nil, "BORDER", nil, 1)
     iconBorder:SetTexture(WHITE)
@@ -204,6 +207,33 @@ end
 -- Public API
 -------------------------------------------------
 
+-- Style one row for the full (icon + name) or compact (icon tile) look.
+local function ApplyRowStyle(row, compact, cellW, cellH)
+    row:SetSize(cellW, cellH)
+    row.iconHolder:ClearAllPoints()
+    if compact then
+        row.iconHolder:SetPoint("CENTER", row, "CENTER", 0, 0)
+        row.text:Hide()
+    else
+        row.iconHolder:SetPoint("LEFT", row, "LEFT", 5, 0)
+        row.text:Show()
+    end
+end
+
+-- Position setting -> side of the bag ("left"/"right"/"top"/"bottom") and the
+-- edge the panel lines up with along that side.
+local POSITIONS = {
+    left_top     = { side = "left",   align = "top" },
+    left_bottom  = { side = "left",   align = "bottom" },
+    right_top    = { side = "right",  align = "top" },
+    right_bottom = { side = "right",  align = "bottom" },
+    top_left     = { side = "top",    align = "left" },
+    top_right    = { side = "top",    align = "right" },
+    bottom_left  = { side = "bottom", align = "left" },
+    bottom_right = { side = "bottom", align = "right" },
+}
+local OPPOSITE = { left = "right", right = "left", top = "bottom", bottom = "top" }
+
 -- targets: list of { categoryId, name, icon } (LayoutEngine:GetEmptyDropTargetCategories)
 function CategoryFlyout:Show(bagFrame, targets)
     if InCombatLockdown() then return end
@@ -212,38 +242,107 @@ function CategoryFlyout:Show(bagFrame, targets)
         return
     end
 
+    local Database = ns:GetModule("Database")
+    local compact = Database and Database:GetSetting("categoryFlyoutCompact") and true or false
+    local position = Database and Database:GetSetting("categoryFlyoutPosition") or "auto"
+
     CreateBar()
     local animate = not bar:IsShown()  -- fade in only on open, not on re-show mid-drag
 
-    -- Match the bag frame's effective scale so its height is in our units.
-    bar:SetScale(bagFrame:GetEffectiveScale() / UIParent:GetEffectiveScale())
+    -- Match the bag frame's effective scale so its size is in our units.
+    local bagScale = bagFrame:GetEffectiveScale()
+    bar:SetScale(bagScale / UIParent:GetEffectiveScale())
 
-    -- Columns as tall as the bag frame; wrap into more columns when needed.
+    local cellW = compact and COMPACT_SIZE or COL_WIDTH
+    local cellH = compact and COMPACT_SIZE or ROW_HEIGHT
+    local gapX = compact and ROW_SPACING or COL_SPACING
+    local gapY = ROW_SPACING
+
+    -- Free space around the bag, in bag units
+    local screenW = UIParent:GetRight() * UIParent:GetEffectiveScale() / bagScale
+    local screenH = UIParent:GetTop() * UIParent:GetEffectiveScale() / bagScale
+    local space = {
+        left = bagFrame:GetLeft() or 0,
+        right = screenW - (bagFrame:GetRight() or 0),
+        bottom = bagFrame:GetBottom() or 0,
+        top = screenH - (bagFrame:GetTop() or 0),
+    }
+
+    -- Above the bag, stack over the drag actions bar when it is showing.
+    local topOffset = 0
+    local DragFlyoutBar = ns:GetModule("DragFlyoutBar")
+    local dragBar = DragFlyoutBar and DragFlyoutBar:GetShownBar()
+    if dragBar then
+        topOffset = dragBar:GetHeight() * dragBar:GetEffectiveScale() / bagScale + FRAME_GAP
+    end
+    space.top = space.top - topOffset
+
     local count = #targets
-    local usable = bagFrame:GetHeight() - PADDING * 2 + ROW_SPACING
-    local maxPerCol = math.max(1, math.floor(usable / (ROW_HEIGHT + ROW_SPACING)))
-    local cols = math.ceil(count / maxPerCol)
-    local perCol = math.ceil(count / cols)  -- balance rows across columns
 
-    local width = PADDING * 2 + cols * COL_WIDTH + (cols - 1) * COL_SPACING
-    local height = PADDING * 2 + perCol * ROW_HEIGHT + (perCol - 1) * ROW_SPACING
+    -- Grid for a side: left/right stack columns as tall as the bag, top/bottom
+    -- run rows as wide as the bag. Returns cols, rows, width, height.
+    local function Measure(side)
+        local vertical = side == "left" or side == "right"
+        local usable = (vertical and bagFrame:GetHeight() or bagFrame:GetWidth()) - PADDING * 2
+        local cell = vertical and (cellH + gapY) or (cellW + gapX)
+        local maxPerLine = math.max(1, math.floor((usable + (vertical and gapY or gapX)) / cell))
+        local lines = math.ceil(count / maxPerLine)
+        local perLine = math.ceil(count / lines)  -- balance across lines
+        local cols, nrows
+        if vertical then cols, nrows = lines, perLine else cols, nrows = perLine, lines end
+        local width = PADDING * 2 + cols * cellW + (cols - 1) * gapX
+        local height = PADDING * 2 + nrows * cellH + (nrows - 1) * gapY
+        return cols, nrows, width, height
+    end
+
+    local function Fits(side, width, height)
+        local need = (side == "left" or side == "right") and width or height
+        return space[side] >= need + FRAME_GAP
+    end
+
+    local side, align
+    local fixed = POSITIONS[position]
+    if fixed then
+        side, align = fixed.side, fixed.align
+        local _, _, w, h = Measure(side)
+        if not Fits(side, w, h) then
+            local other = OPPOSITE[side]
+            local _, _, ow, oh = Measure(other)
+            if Fits(other, ow, oh) then side = other end
+        end
+    else
+        -- Auto: left of the bag unless there is no room there and more on the right.
+        local _, _, w = Measure("left")
+        side = (space.left >= w + FRAME_GAP or space.left >= space.right) and "left" or "right"
+        align = "top"
+    end
+
+    local cols, nrows, width, height = Measure(side)
     bar:SetSize(width, height)
-
-    -- Left of the bag unless there is no room there and more on the right.
-    local left = bagFrame:GetLeft() or 0
-    local screenRight = UIParent:GetRight() * UIParent:GetEffectiveScale() / bagFrame:GetEffectiveScale()
-    local right = screenRight - (bagFrame:GetRight() or 0)
-    local onLeft = left >= width + FRAME_GAP or left >= right
+    local vertical = side == "left" or side == "right"
 
     for i, target in ipairs(targets) do
         local row = rows[i] or CreateRow(i)
-        local col = math.floor((i - 1) / perCol)      -- 0 = column nearest the bag
-        local line = (i - 1) % perCol
-        local slot = onLeft and (cols - 1 - col) or col
+        ApplyRowStyle(row, compact, cellW, cellH)
+        -- line 0 is the column/row nearest the bag; pos runs along the bag edge
+        local line, pos
+        if vertical then
+            line, pos = math.floor((i - 1) / nrows), (i - 1) % nrows
+        else
+            line, pos = math.floor((i - 1) / cols), (i - 1) % cols
+        end
+        local colIdx, rowIdx
+        if vertical then
+            colIdx = (side == "left") and (cols - 1 - line) or line
+            rowIdx = pos
+        else
+            colIdx = pos
+            rowIdx = (side == "top") and (nrows - 1 - line) or line
+        end
         row:ClearAllPoints()
         row:SetPoint("TOPLEFT", bar, "TOPLEFT",
-            PADDING + slot * (COL_WIDTH + COL_SPACING),
-            -(PADDING + line * (ROW_HEIGHT + ROW_SPACING)))
+            PADDING + colIdx * (cellW + gapX),
+            -(PADDING + rowIdx * (cellH + gapY)))
         row.categoryId = target.categoryId
         row.categoryName = target.name
         row.icon:SetTexture(target.icon or DEFAULT_ICON)
@@ -265,10 +364,18 @@ function CategoryFlyout:Show(bagFrame, targets)
     end
 
     bar:ClearAllPoints()
-    if onLeft then
-        bar:SetPoint("TOPRIGHT", bagFrame, "TOPLEFT", -FRAME_GAP, 0)
+    if side == "left" then
+        local edge = align == "bottom" and "BOTTOM" or "TOP"
+        bar:SetPoint(edge .. "RIGHT", bagFrame, edge .. "LEFT", -FRAME_GAP, 0)
+    elseif side == "right" then
+        local edge = align == "bottom" and "BOTTOM" or "TOP"
+        bar:SetPoint(edge .. "LEFT", bagFrame, edge .. "RIGHT", FRAME_GAP, 0)
+    elseif side == "top" then
+        local edge = align == "right" and "RIGHT" or "LEFT"
+        bar:SetPoint("BOTTOM" .. edge, bagFrame, "TOP" .. edge, 0, FRAME_GAP + topOffset)
     else
-        bar:SetPoint("TOPLEFT", bagFrame, "TOPRIGHT", FRAME_GAP, 0)
+        local edge = align == "right" and "RIGHT" or "LEFT"
+        bar:SetPoint("TOP" .. edge, bagFrame, "BOTTOM" .. edge, 0, -FRAME_GAP)
     end
     bar:Show()
     if animate then

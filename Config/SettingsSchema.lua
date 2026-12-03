@@ -177,6 +177,11 @@ function SettingsSchema.GetFeatures()
         local Database = ns:GetModule("Database")
         return not (Database and Database:GetSetting("showFilterChips"))
     end
+    -- Position and compact style only matter while the category panel is on.
+    local categoryFlyoutOff = function()
+        local Database = ns:GetModule("Database")
+        return not (Database and Database:GetSetting("showCategoryFlyout"))
+    end
     return {
         { type = "separator", label = L["SETTINGS_SECTION_HEADER_BUTTONS"] },
         { type = "row", children = {
@@ -205,6 +210,25 @@ function SettingsSchema.GetFeatures()
         { type = "row", children = {
             { type = "checkbox", key = "showFooter", label = L["SETTINGS_SHOW_FOOTER"], tooltip = L["SETTINGS_SHOW_FOOTER_TIP"] },
             { type = "checkbox", key = "showDragFlyout", label = L["SETTINGS_SHOW_DRAG_FLYOUT"], tooltip = L["SETTINGS_SHOW_DRAG_FLYOUT_TIP"] },
+        }},
+        { type = "row", children = {
+            { type = "checkbox", key = "showCategoryFlyout", label = L["SETTINGS_SHOW_CATEGORY_FLYOUT"], tooltip = L["SETTINGS_SHOW_CATEGORY_FLYOUT_TIP"] },
+            { type = "checkbox", key = "categoryFlyoutCompact", label = L["SETTINGS_CATEGORY_FLYOUT_COMPACT"], tooltip = L["SETTINGS_CATEGORY_FLYOUT_COMPACT_TIP"],
+              hidden = categoryFlyoutOff },
+        }},
+        { type = "row", children = {
+            { type = "select", key = "categoryFlyoutPosition", label = L["SETTINGS_CATEGORY_FLYOUT_POSITION"], tooltip = L["SETTINGS_CATEGORY_FLYOUT_POSITION_TIP"],
+              hidden = categoryFlyoutOff, options = {
+                { value = "auto", label = L["SETTINGS_POSITION_AUTO"] },
+                { value = "left_top", label = L["SETTINGS_POSITION_LEFT_TOP"] },
+                { value = "left_bottom", label = L["SETTINGS_POSITION_LEFT_BOTTOM"] },
+                { value = "right_top", label = L["SETTINGS_POSITION_RIGHT_TOP"] },
+                { value = "right_bottom", label = L["SETTINGS_POSITION_RIGHT_BOTTOM"] },
+                { value = "top_left", label = L["SETTINGS_POSITION_TOP_LEFT"] },
+                { value = "top_right", label = L["SETTINGS_POSITION_TOP_RIGHT"] },
+                { value = "bottom_left", label = L["SETTINGS_POSITION_BOTTOM_LEFT"] },
+                { value = "bottom_right", label = L["SETTINGS_POSITION_BOTTOM_RIGHT"] },
+            }},
         }},
 
         { type = "separator", label = L["SETTINGS_SECTION_FILTER_CHIPS"], hidden = chipsOff },
