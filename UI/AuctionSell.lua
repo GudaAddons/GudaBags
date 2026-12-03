@@ -67,7 +67,7 @@ end
 
 -- Put a bag item into the legacy window's Create Auction slot, switching to the
 -- Auctions tab first (the only tab with that slot).
-function AuctionSell:PostFromBag(bagID, slot)
+function AuctionSell:PlaceFromBag(bagID, slot)
     if InCombatLockdown() or not self:IsLegacyOpen() then return end
     if AuctionFrameAuctions and not AuctionFrameAuctions:IsShown() and AuctionFrameTab3 then
         AuctionFrameTab3:Click()

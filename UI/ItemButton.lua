@@ -1677,17 +1677,14 @@ local function CreateButton(parent)
             return
         end
 
-        -- Complete legacy auction house listing (PreClick blocked the template)
-        if self._auctionIntercept then
-            local data = self._auctionIntercept
-            self._auctionIntercept = nil
+        -- Complete the auction listing / mail attach (PreClick blocked the template)
+        if self._rightClickIntercept then
+            local data = self._rightClickIntercept
+            self._rightClickIntercept = nil
             -- Restore IDs for future clicks
             self.wrapper:SetID(data.bagID)
             self:SetID(data.slot)
-            local AuctionSell = ns:GetModule("AuctionSell")
-            if AuctionSell then
-                AuctionSell:PostFromBag(data.bagID, data.slot)
-            end
+            data.target:PlaceFromBag(data.bagID, data.slot)
             return
         end
 
@@ -1941,15 +1938,22 @@ local function CreateButton(parent)
             end
         end
 
-        -- Plain right-click at the legacy auction house window: list the item
-        -- (Create Auction slot) instead of using/equipping it. The modern window
-        -- already does this through the template, so this only fires on flavors
-        -- with the old AuctionFrame.
+        -- Plain right-click that the template would turn into "use item":
+        --  * legacy auction house window: list the item (Create Auction slot). The
+        --    modern window already does this through the template.
+        --  * mailbox on its Inbox tab: switch to Send Mail and attach the item. The
+        --    Send Mail tab already attaches through the template.
         if mouseButton == "RightButton" and not IsModifiedClick()
            and not self.isReadOnly and not self.isEmptySlotButton then
-            local AuctionSell = ns:GetModule("AuctionSell")
-            if AuctionSell and AuctionSell:ShouldInterceptRightClick(self.itemData) then
-                self._auctionIntercept = { bagID = self.itemData.bagID, slot = self.itemData.slot }
+            local target = ns:GetModule("AuctionSell")
+            if not (target and target:ShouldInterceptRightClick(self.itemData)) then
+                target = ns:GetModule("MailAttach")
+                if not (target and target:ShouldInterceptRightClick(self.itemData)) then
+                    target = nil
+                end
+            end
+            if target then
+                self._rightClickIntercept = { bagID = self.itemData.bagID, slot = self.itemData.slot, target = target }
                 -- SetID(0) blocks the secure template's default UseContainerItem
                 pcall(function()
                     self.wrapper:SetID(0)

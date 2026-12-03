@@ -162,4 +162,33 @@ T.check("bags re-dimmed (un-faded)", reapplied > beforeReapply)
 Fire("MAIL_CLOSED")  -- a late event after the hide is harmless
 T.check("still closed", SituationFade:GetSituation() == nil)
 
+print("")
+print("Right-click on the mailbox Inbox tab attaches mailable items:")
+LoadFile("UI/MailFrame/MailAttach.lua")
+local MailAttach = ns:GetModule("MailAttach")
+local sendShown, attached, clicks = false, {}, 0
+MailFrame.IsShown = function() return true end
+SendMailFrame = {IsShown = function() return sendShown end}
+MailFrameTab2 = {Click = function() clicks = clicks + 1; sendShown = true end}
+local sendSlots = {}
+function GetSendMailItem(i) return sendSlots[i] end
+local cursor
+function ClearCursor() cursor = nil end
+C_Container = C_Container or {}
+C_Container.PickupContainerItem = function(bag, slot) cursor = bag .. ":" .. slot end
+function ClickSendMailItemButton(i) sendSlots[i] = cursor; attached[#attached + 1] = {i, cursor}; cursor = nil end
+
+local plain = Item({bagID = 0, slot = 4})
+local bound = Item({isBound = true, bagID = 0, slot = 5})
+T.check("inbox: plain item intercepted", MailAttach:ShouldInterceptRightClick(plain) == true)
+T.check("inbox: soulbound keeps normal right-click", MailAttach:ShouldInterceptRightClick(bound) == false)
+MailAttach:PlaceFromBag(0, 4)
+T.check("switched to Send Mail", clicks == 1)
+T.check("attached into slot 1", attached[1] and attached[1][1] == 1 and attached[1][2] == "0:4")
+T.check("send tab: template handles it", MailAttach:ShouldInterceptRightClick(plain) == false)
+sendShown = false
+for i = 1, 12 do sendSlots[i] = "x" end
+MailAttach:PlaceFromBag(0, 6)
+T.check("all slots full: nothing attached, cursor clear", #attached == 1 and cursor == nil)
+
 T.finish("open-window fade and auction listing behave")

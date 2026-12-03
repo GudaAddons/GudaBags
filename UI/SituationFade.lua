@@ -71,6 +71,11 @@ local function Refuses(situation, itemData, bagID, slot)
     return false
 end
 
+-- Will the mailbox take this bag item? (also used by right-click attach)
+function SituationFade:CanMail(itemData)
+    return not Refuses("mail", itemData, itemData.bagID, itemData.slot)
+end
+
 -- Should this bag item be dimmed for the window that is open?
 function SituationFade:ShouldFade(itemData)
     if not current then return false end
