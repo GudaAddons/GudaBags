@@ -55,6 +55,9 @@ function Stubs.NewAddon()
     end
 
     LoadFile("Core/Init.lua")
+    -- Real profiler: every call is a no-op while ns.profileMode is false
+    _G.GetTimePreciseSec = _G.GetTimePreciseSec or os.clock
+    LoadFile("Core/Profiler.lua")
     ns:RegisterModule("Expansion", {
         IsRetail = false, IsClassicEra = true, IsTBC = false,
         Features = {HasKeyring = true, HasQuiverBags = true},

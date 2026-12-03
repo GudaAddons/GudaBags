@@ -702,6 +702,7 @@ if Events then
     -- Drop the entries we may have populated while item data was still loading
     -- (the tooltip would have been incomplete; isUsable could be wrong).
     local categoryClearPending = false
+    local categoryClearIDs = nil
     Events:Register("GET_ITEM_INFO_RECEIVED", function(_, itemID, success)
         if not success or not itemID then return end
         -- Unrelated items (AH browsing, quest log, other addons) have nothing of
@@ -718,15 +719,20 @@ if Events then
 
         -- An item categorized before its data resolved was cached under the
         -- Miscellaneous fallback (ScanSlot substitutes classID 15 on a miss).
-        -- Drop the category cache so it re-evaluates. Coalesced to one clear
-        -- per frame: this event arrives in bursts at login.
+        -- Drop those items' cached categories so they re-evaluate; every other
+        -- item's verdict stays warm. Coalesced to one sweep per frame: this event
+        -- arrives in bursts at login.
+        categoryClearIDs = categoryClearIDs or {}
+        categoryClearIDs[itemID] = true
         if not categoryClearPending then
             categoryClearPending = true
             C_Timer.After(0, function()
                 categoryClearPending = false
+                local ids = categoryClearIDs
+                categoryClearIDs = nil
                 local CategoryManager = ns:GetModule("CategoryManager")
-                if CategoryManager then
-                    CategoryManager:ClearCategoryCache()
+                if CategoryManager and ids then
+                    CategoryManager:ClearCategoryCacheForItems(ids)
                 end
             end)
         end

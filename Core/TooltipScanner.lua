@@ -348,6 +348,12 @@ function TooltipScanner:IsBindOnEquip(bagID, slotID, itemData)
     return self:GetBindTag(bagID, slotID, itemData) == "boe"
 end
 
+-- IsWarbound verdicts by link + bound state. The category rule asks for nearly
+-- every item, so without a memo each one cost a tooltip render. Equipping a
+-- "Warbound until equipped" piece makes it soulbound, which the bound flag may
+-- not show, so the whole memo is dropped on PLAYER_EQUIPMENT_CHANGED.
+local warboundCache = {}
+
 -- Check if item is account bound: "Warbound until equipped", heirlooms, or a
 -- plain BoA item. Drives the built-in Warbound category.
 --
@@ -358,10 +364,38 @@ end
 -- ITEM_BNET_ACCOUNTBOUND, neither of which is a real global (the real name has
 -- no underscore after BNET), and never tested the "Warbound until equipped"
 -- string at all -- so the category silently missed every warbound item.
-function TooltipScanner:IsWarbound(bagID, slotID)
+function TooltipScanner:IsWarbound(bagID, slotID, itemData)
     if not bagID or not slotID then return false end
 
+    -- Heirlooms are account bound by definition.
+    if itemData and itemData.quality == HEIRLOOM_QUALITY then
+        return true
+    end
+
+    -- Only memoize once the item's data has arrived: before that the tooltip
+    -- can be incomplete.
+    local cacheKey = nil
+    if itemData and itemData.link and itemData.name and itemData.name ~= "" then
+        cacheKey = itemData.link .. (itemData.isBound and ":1" or ":0")
+        local cached = warboundCache[cacheKey]
+        if cached ~= nil then
+            return cached
+        end
+    end
+
+    -- Live API answer for "Warbound until equipped" needs no tooltip.
+    if scratchItemLocation then
+        scratchItemLocation:SetBagAndSlot(bagID, slotID)
+        if DoesItemExist(scratchItemLocation)
+            and IsBoundToAccountUntilEquip(scratchItemLocation) then
+            if cacheKey then warboundCache[cacheKey] = true end
+            return true
+        end
+    end
+
+    ns:ProfileStart("tooltip.warbound")
     if not self:SetBagItem(bagID, slotID) then
+        ns:ProfileStop("tooltip.warbound")
         return false
     end
 
@@ -377,7 +411,9 @@ function TooltipScanner:IsWarbound(bagID, slotID)
             return true
         end
     end, 6)
+    ns:ProfileStop("tooltip.warbound")
 
+    if cacheKey then warboundCache[cacheKey] = isWarbound end
     return isWarbound
 end
 
@@ -676,6 +712,19 @@ if Events then
         end
         TooltipScanner:InvalidateSearchText()
     end, "TooltipScanner_SearchText_Equip")
+
+    -- The piece just equipped may have been "Warbound until equipped" and is now
+    -- soulbound. Drop the warbound memo (no tooltip work here; misses re-scan
+    -- lazily) and that item's cached category, so it leaves Warbound when it
+    -- comes back to the bags.
+    Events:Register("PLAYER_EQUIPMENT_CHANGED", function(_, equipSlot)
+        wipe(warboundCache)
+        local itemID = equipSlot and GetInventoryItemID("player", equipSlot)
+        local CategoryManager = ns:GetModule("CategoryManager")
+        if itemID and CategoryManager then
+            CategoryManager:ClearCategoryCacheForItems({ [itemID] = true })
+        end
+    end, "TooltipScanner_Warbound_Equip")
 
     Events:Register("PLAYER_REGEN_ENABLED", function()
         if searchTextDirty then

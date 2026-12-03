@@ -52,7 +52,7 @@ if ns.IsRetail then
             return false
         end
 
-        local isWarbound = TooltipScanner:IsWarbound(context.bagID, context.slotID)
+        local isWarbound = TooltipScanner:IsWarbound(context.bagID, context.slotID, itemData)
         return isWarbound == ruleValue
     end)
 end

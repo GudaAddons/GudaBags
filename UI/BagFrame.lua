@@ -914,6 +914,7 @@ function BagFrame:Refresh()
     ns:ProfileStop("Refresh.render")
 
     -- Update slot info (show regular bags only, special bags in tooltip)
+    ns:ProfileStart("Refresh.footer")
     if isViewingCached then
         local totalSlots = 0
         local usedSlots = 0
@@ -934,6 +935,7 @@ function BagFrame:Refresh()
     if not isViewingCached then
         Footer:Update()
     end
+    ns:ProfileStop("Refresh.footer")
 
     -- Save current view type for detecting view switches
     lastLayoutSettings = { viewType = viewType }
@@ -1114,7 +1116,9 @@ function BagFrame:RefreshCategoryView(bags, bagsToShow, settings, hasSearch, isV
     lastCategoryBagsToShow = bagsToShow
 
     -- Collect items and count empty slots (including soul bag slots)
+    ns:ProfileStart("cat.collect")
     local items, emptyCount, firstEmptySlot, soulEmptyCount, firstSoulEmptySlot, quiverEmptyCount, firstQuiverEmptySlot = LayoutEngine:CollectItemsForCategoryView(bagsToShow, bags, isViewingCached)
+    ns:ProfileStop("cat.collect")
 
     -- Note: Search filtering removed - now uses alpha dimming like Single View
     -- Items stay in layout, non-matching items are dimmed to 0.3 alpha
@@ -1161,9 +1165,11 @@ function BagFrame:RefreshCategoryView(bags, bagsToShow, settings, hasSearch, isV
     end
 
     -- Release unused buttons
+    ns:ProfileStart("cat.release")
     for _, button in ipairs(buttonsToRelease) do
         ItemButton:Release(button)
     end
+    ns:ProfileStop("cat.release")
 
     -- Note: pseudo-item buttons are released in Refresh() before calling this function
     -- Just clear the table to rebuild fresh
@@ -1193,7 +1199,9 @@ function BagFrame:RefreshCategoryView(bags, bagsToShow, settings, hasSearch, isV
     lastLayoutWasGrouped = LayoutEngine:ShouldGroupItems()
 
     -- Build category sections (include empty slot count for "Empty" and "Soul" categories)
+    ns:ProfileStart("cat.build")
     local sections = LayoutEngine:BuildCategorySections(items, isViewingCached, emptyCount, firstEmptySlot, soulEmptyCount, firstSoulEmptySlot, nil, quiverEmptyCount, firstQuiverEmptySlot)
+    ns:ProfileStop("cat.build")
     lastCategorySections = sections
 
     -- Calculate frame size
@@ -1201,9 +1209,12 @@ function BagFrame:RefreshCategoryView(bags, bagsToShow, settings, hasSearch, isV
     frame:SetSize(frameWidth, frameHeight)
 
     -- Calculate positions
+    ns:ProfileStart("cat.positions")
     local layout = LayoutEngine:CalculateCategoryPositions(sections, settings)
+    ns:ProfileStop("cat.positions")
 
     -- Render category headers
+    ns:ProfileStart("cat.headers")
     for _, headerInfo in ipairs(layout.headers) do
         local header = AcquireCategoryHeader(frame.container)
         header:SetWidth(headerInfo.width)
@@ -1316,6 +1327,7 @@ function BagFrame:RefreshCategoryView(bags, bagsToShow, settings, hasSearch, isV
 
         table.insert(categoryHeaders, header)
     end
+    ns:ProfileStop("cat.headers")
 
     -- Render item buttons with key-based reuse, spread across frames by
     -- RunCategoryRender. Track which kept buttons we've used per key.
@@ -1676,7 +1688,13 @@ function BagFrame:Show()
     end
 
     -- Full path: drop any stale retained buttons, then rescan and rebuild.
+    -- show.total is the whole rebuild inside this one call, which is what the
+    -- client's "script ran too long" limit measures. It includes the first
+    -- category render chunk.
+    ns:ProfileStart(InCombatLockdown() and "show.total.combat" or "show.total")
+    ns:ProfileStart("show.releaseHeld")
     self:ReleaseHeld()
+    ns:ProfileStop("show.releaseHeld")
     heldHidden = false
     dirtyWhileHidden = false
 
@@ -1686,18 +1704,25 @@ function BagFrame:Show()
     -- If any items were removed, force full button release to prevent texture artifacts
     local RecentItems = ns:GetModule("RecentItems")
     local needsFullRefresh = false
+    ns:ProfileStart("show.recentCleanup")
     if RecentItems then
         -- Pass true to skip event firing since we'll refresh manually
         if RecentItems:Cleanup(true) then needsFullRefresh = true end
         if RecentItems:CleanupStale() then needsFullRefresh = true end
     end
     if needsFullRefresh then
+        ns:ProfileBump("show.recentForcedRelease")
         ReleaseAllBagButtons()
         buttonsByItemKey = {}
     end
+    ns:ProfileStop("show.recentCleanup")
     self:Refresh()
+    ns:ProfileStart("show.appearance")
     UpdateFrameAppearance(true)  -- Refresh already styled every button
     frame:Show()
+    ns:ProfileStop("show.appearance")
+    ns:ProfileStop("show.total.combat")
+    ns:ProfileStop("show.total")
 end
 
 function BagFrame:Hide()

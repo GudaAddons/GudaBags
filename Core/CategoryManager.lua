@@ -14,6 +14,26 @@ local cachedCategoryVersion = 0  -- Incremented when categories change
 -- Key: itemKey (link:quality:bound) -> categoryId
 local categoryResultCache = {}
 local categoryResultCacheVersion = 0  -- Matches cachedCategoryVersion when valid
+-- itemID -> { [cacheKey] = true }: lets one item's verdicts be dropped without
+-- parsing keys, whose link may be battlepet:/keystone: or empty.
+local cacheKeysByItem = {}
+
+local function ResetResultCache()
+    categoryResultCache = {}
+    cacheKeysByItem = {}
+end
+
+local function StoreResult(cacheKey, itemID, categoryId)
+    categoryResultCache[cacheKey] = categoryId
+    if itemID then
+        local keys = cacheKeysByItem[itemID]
+        if not keys then
+            keys = {}
+            cacheKeysByItem[itemID] = keys
+        end
+        keys[cacheKey] = true
+    end
+end
 
 -------------------------------------------------
 -- Rule Evaluation (delegates to RuleEngine)
@@ -378,17 +398,18 @@ function CategoryManager:CategorizeItem(itemData, bagID, slotID, isOtherChar)
     local Database = ns:GetModule("Database")
     local whiteItemsJunk = Database and Database:GetSetting("whiteItemsJunk") or false
     if whiteItemsJunk ~= cachedWhiteItemsJunk then
-        categoryResultCache = {}
+        ResetResultCache()
         cachedWhiteItemsJunk = whiteItemsJunk
     end
     if cacheKey and categoryResultCacheVersion == cachedCategoryVersion then
         local cached = categoryResultCache[cacheKey]
         if cached then
+            ns:ProfileBump("categorize.hit")
             return cached
         end
     elseif categoryResultCacheVersion ~= cachedCategoryVersion then
         -- Categories changed, clear result cache
-        categoryResultCache = {}
+        ResetResultCache()
         categoryResultCacheVersion = cachedCategoryVersion
     end
 
@@ -402,6 +423,7 @@ function CategoryManager:CategorizeItem(itemData, bagID, slotID, isOtherChar)
     -- uses ("tooltip not ready; don't poison cache", TooltipScanner.lua).
     local dataLoaded = itemData and itemData.name and itemData.name ~= ""
     local canCache = cacheKey and dataLoaded
+    ns:ProfileBump("categorize.miss")
 
     local sortedCats = self:GetCategoriesByPriority()
     local RuleEngine = ns:GetModule("RuleEngine")
@@ -412,7 +434,7 @@ function CategoryManager:CategorizeItem(itemData, bagID, slotID, isOtherChar)
             if self:EvaluateCategoryRules(entry.def, itemData, bagID, slotID, isOtherChar, context) then
                 -- Cache the result
                 if canCache then
-                    categoryResultCache[cacheKey] = entry.id
+                    StoreResult(cacheKey, itemData.itemID, entry.id)
                 end
                 return entry.id
             end
@@ -421,14 +443,33 @@ function CategoryManager:CategorizeItem(itemData, bagID, slotID, isOtherChar)
 
     -- Cache fallback result
     if canCache then
-        categoryResultCache[cacheKey] = "Miscellaneous"
+        StoreResult(cacheKey, itemData.itemID, "Miscellaneous")
     end
     return "Miscellaneous"
 end
 
 -- Clear the item category cache (called externally if needed)
 function CategoryManager:ClearCategoryCache()
-    categoryResultCache = {}
+    ResetResultCache()
+end
+
+-- Drop cached verdicts for some items only. itemIDs is a set { [itemID] = true }.
+--
+-- For changes that can only move the named items, such as the Recent set: that
+-- verdict depends on itemID alone, so every other item's cached category is still
+-- right. Wiping the whole cache on each loot made the next open re-run every rule,
+-- tooltip scans included, for every carried item.
+function CategoryManager:ClearCategoryCacheForItems(itemIDs)
+    if not itemIDs then return end
+    for itemID in pairs(itemIDs) do
+        local keys = cacheKeysByItem[itemID]
+        if keys then
+            for key in pairs(keys) do
+                categoryResultCache[key] = nil
+            end
+            cacheKeysByItem[itemID] = nil
+        end
+    end
 end
 
 -- Sync equipment set categories into saved category data

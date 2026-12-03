@@ -147,9 +147,9 @@ local function MarkItemRecent(itemID)
     SaveRecentItems()
     recentSetChanged = true
 
-    -- Invalidate category cache so item moves to Recent
+    -- Invalidate this item's cached category so it moves to Recent
     if CategoryManager then
-        CategoryManager:ClearCategoryCache()
+        CategoryManager:ClearCategoryCacheForItems({ [itemID] = true })
     end
 end
 
@@ -166,10 +166,10 @@ local function RemoveItemFromRecent(itemID)
         recentItemsRemoved = true
         recentSetChanged = true
 
-        -- Invalidate category cache so item moves to proper category
+        -- Invalidate this item's cached category so it moves to its proper category
         local CategoryManager = ns:GetModule("CategoryManager")
         if CategoryManager then
-            CategoryManager:ClearCategoryCache()
+            CategoryManager:ClearCategoryCacheForItems({ [itemID] = true })
         end
     end
 end
@@ -180,22 +180,24 @@ local function CleanupExpiredItems(skipEvent)
     local duration = GetRecentDuration()
     local items = GetRecentItems()
     local now = time()
-    local changed = false
+    local removed = nil
 
     for itemID, timestamp in pairs(items) do
         if (now - timestamp) > duration then
             items[itemID] = nil
-            changed = true
+            removed = removed or {}
+            removed[itemID] = true
         end
     end
+    local changed = removed ~= nil
 
     if changed then
         SaveRecentItems()
 
-        -- Invalidate category cache so items move to their proper categories
+        -- Invalidate the expired items' cached categories so they move back
         local CategoryManager = ns:GetModule("CategoryManager")
         if CategoryManager then
-            CategoryManager:ClearCategoryCache()
+            CategoryManager:ClearCategoryCacheForItems(removed)
         end
 
         -- Trigger refresh (unless caller will handle it)
@@ -285,19 +287,21 @@ function RecentItems:CleanupStale()
 
     -- Remove Recent items not in bags
     local items = GetRecentItems()
-    local changed = false
+    local removed = nil
     for itemID in pairs(items) do
         if not itemsInBags[itemID] then
             items[itemID] = nil
-            changed = true
+            removed = removed or {}
+            removed[itemID] = true
         end
     end
+    local changed = removed ~= nil
 
     if changed then
         SaveRecentItems()
         local CategoryManager = ns:GetModule("CategoryManager")
         if CategoryManager then
-            CategoryManager:ClearCategoryCache()
+            CategoryManager:ClearCategoryCacheForItems(removed)
         end
     end
 

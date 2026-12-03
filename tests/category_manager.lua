@@ -69,6 +69,37 @@ local toggled = CategoryManager:CategorizeItem(whiteChest, nil, nil, false)
 T.check("turning whiteItemsJunk off re-categorizes (got " .. tostring(toggled) .. ")", toggled ~= "Junk")
 
 print("")
+print("Per-item cache clear keeps other verdicts:")
+-- Prove which verdicts are served from cache by swapping the priority list for
+-- one that would answer differently if anything were re-evaluated.
+local otherItem = {itemID = 20, name = "Copper Ore", link = "|Hitem:20|h[Copper Ore]|h", quality = 1,
+    classID = CLASS.TRADEGOODS or 7, subClassID = 0, itemType = "Trade Goods"}
+local firstVest = CategoryManager:CategorizeItem(whiteChest, nil, nil, false)
+local firstOre = CategoryManager:CategorizeItem(otherItem, nil, nil, false)
+local realByPriority = CategoryManager.GetCategoriesByPriority
+CategoryManager.GetCategoriesByPriority = function() return {} end  -- re-evaluation => Miscellaneous
+CategoryManager:ClearCategoryCacheForItems({ [10] = true })
+local vestAfter = CategoryManager:CategorizeItem(whiteChest, nil, nil, false)
+local oreAfter = CategoryManager:CategorizeItem(otherItem, nil, nil, false)
+CategoryManager.GetCategoriesByPriority = realByPriority
+T.check("cleared item is re-evaluated (got " .. tostring(vestAfter) .. ")",
+    vestAfter == "Miscellaneous" and firstVest ~= "Miscellaneous")
+T.check("other item still served from cache (got " .. tostring(oreAfter) .. ")", oreAfter == firstOre)
+local okEmpty = pcall(CategoryManager.ClearCategoryCacheForItems, CategoryManager, {})
+T.check("empty set is a no-op", okEmpty)
+
+-- A caged pet's link is battlepet:, not item:, so clearing must go by itemID
+local cage = {itemID = 82800, name = "Pet Cage", link = "|Hbattlepet:39:1:3:150:10:12:0|h[Pet]|h",
+    quality = 3, classID = 17, subClassID = 0, itemType = "Battle Pets"}
+local firstCage = CategoryManager:CategorizeItem(cage, nil, nil, false)
+CategoryManager.GetCategoriesByPriority = function() return {} end
+CategoryManager:ClearCategoryCacheForItems({ [82800] = true })
+local cageAfter = CategoryManager:CategorizeItem(cage, nil, nil, false)
+CategoryManager.GetCategoriesByPriority = realByPriority
+T.check("battle pet cage is re-evaluated too (got " .. tostring(cageAfter) .. ")",
+    cageAfter == "Miscellaneous" and firstCage ~= nil)
+
+print("")
 print("Name/icon rules take user text safely:")
 local named = {name = "Elixir of the Mongoose", texture = 134875}
 local ok, result = pcall(RuleEngine.Evaluate, RuleEngine, {type = "namePattern", value = "["}, named, {})
