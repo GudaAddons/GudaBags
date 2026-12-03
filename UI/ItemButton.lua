@@ -2405,6 +2405,9 @@ function ItemButton:SetItem(button, itemData, size, isReadOnly)
         HideTransmogIcon(button)
         HideUpgradeTrackIcon(button)
         if button.cooldown then CooldownFrame_Set(button.cooldown, 0, 0, false) end
+        -- A recycled button may still carry a locked item's lock icon and its
+        -- vendor/spell click blockers; with no itemID this clears all three.
+        self:UpdateUserLockIcon(button)
 
         -- Mark this button as empty slot handler
         button.isEmptySlotButton = true
@@ -2801,12 +2804,8 @@ function ItemButton:SetItem(button, itemData, size, isReadOnly)
         end
         HideTransmogIcon(button)
         HideUpgradeTrackIcon(button)
-        if button.userLockIcon then
-            button.userLockIcon:Hide()
-        end
-        if button.userLockIconStroke then
-            button.userLockIconStroke:Hide()
-        end
+        -- Also drops a previous locked item's vendor/spell click blockers
+        self:UpdateUserLockIcon(button)
         if button.cooldown then
             CooldownFrame_Set(button.cooldown, 0, 0, false)
         end
@@ -2994,12 +2993,8 @@ function ItemButton:SetEmpty(button, bagID, slot, size, isReadOnly, isGuildBank)
     end
     HideTransmogIcon(button)
     HideUpgradeTrackIcon(button)
-    if button.userLockIcon then
-        button.userLockIcon:Hide()
-    end
-    if button.userLockIconStroke then
-        button.userLockIconStroke:Hide()
-    end
+    -- Also drops a previous locked item's vendor/spell click blockers
+    self:UpdateUserLockIcon(button)
     if button.cooldown then
         CooldownFrame_Set(button.cooldown, 0, 0, false)
     end
