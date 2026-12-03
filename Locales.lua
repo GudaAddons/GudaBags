@@ -6389,3 +6389,22 @@ for locale, texts in pairs(FADE_SITUATIONAL_TEXT) do
     Locales[locale]["SETTINGS_FADE_SITUATIONAL"] = texts[1]
     Locales[locale]["SETTINGS_FADE_SITUATIONAL_TIP"] = texts[2]
 end
+
+-- Mail footer: mails the server is still holding back beyond the inbox limit
+local MAIL_MORE_ON_SERVER_TEXT = {
+    enUS = "%d more on server",
+    frFR = "%d de plus sur le serveur",
+    deDE = "%d weitere auf dem Server",
+    ruRU = "ещё %d на сервере",
+    ptBR = "mais %d no servidor",
+    esES = "%d más en el servidor",
+    zhTW = "伺服器上還有 %d 封",
+    zhCN = "服务器上还有 %d 封",
+    koKR = "서버에 %d통 더 있음",
+    itIT = "altri %d sul server",
+}
+MAIL_MORE_ON_SERVER_TEXT.esMX = MAIL_MORE_ON_SERVER_TEXT.esES
+
+for locale, text in pairs(MAIL_MORE_ON_SERVER_TEXT) do
+    Locales[locale]["MAIL_MORE_ON_SERVER"] = text
+end

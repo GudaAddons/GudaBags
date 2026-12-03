@@ -12,6 +12,7 @@ local GetItemInfo = ns.GetItemInfo
 -- State
 local isMailboxOpen = false
 local cachedMail = {}
+local cachedNotLoaded = 0  -- mails still on the server beyond the inbox limit
 local saveTimer = nil
 local scanTimer = nil
 local SAVE_DELAY = 1.0
@@ -35,6 +36,10 @@ function MailScanner:GetCachedMail()
     return cachedMail
 end
 
+function MailScanner:GetNotLoadedCount()
+    return cachedNotLoaded
+end
+
 -------------------------------------------------
 -- Scanning
 -------------------------------------------------
@@ -45,7 +50,9 @@ function MailScanner:ScanMailbox()
         return cachedMail
     end
 
-    local numItems = GetInboxNumItems()
+    local numItems, totalItems = GetInboxNumItems()
+    -- The server hands over a limited batch; the rest wait until mail is taken
+    cachedNotLoaded = math.max(0, (totalItems or numItems) - numItems)
     ns:Debug("MailScanner: Scanning", numItems, "mails")
 
     local rows = {}
@@ -133,12 +140,13 @@ end
 -------------------------------------------------
 
 function MailScanner:SaveToDatabase()
-    Database:SaveMailbox(cachedMail)
+    Database:SaveMailbox(cachedMail, cachedNotLoaded)
     ns:Debug("MailScanner: Saved", #cachedMail, "rows to database")
 end
 
 function MailScanner:LoadFromDatabase(fullName)
     local mailData = Database:GetMailbox(fullName)
+    cachedNotLoaded = Database:GetMailNotLoadedCount(fullName)
     if mailData and #mailData > 0 then
         cachedMail = mailData
         ns:Debug("MailScanner: Loaded", #cachedMail, "rows from database for", fullName or "current")

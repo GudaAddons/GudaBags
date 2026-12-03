@@ -528,14 +528,17 @@ function MailFrame:Refresh()
     if not frame or not frame:IsShown() then return end
 
     -- Get mail data
-    local mailData
+    local mailData, notLoaded
     if viewingCharacter then
         mailData = Database:GetMailbox(viewingCharacter)
+        notLoaded = Database:GetMailNotLoadedCount(viewingCharacter)
     else
         if MailScanner then
             mailData = MailScanner:GetCachedMail()
+            notLoaded = MailScanner:GetNotLoadedCount()
         else
             mailData = Database:GetMailbox()
+            notLoaded = Database:GetMailNotLoadedCount()
         end
     end
 
@@ -606,7 +609,7 @@ function MailFrame:Refresh()
     frame.container:SetWidth(containerWidth > 0 and containerWidth or 380)
 
     -- Update footer
-    MailFooter:Update(filteredData)
+    MailFooter:Update(filteredData, notLoaded)
 
     -- Update back button
     if viewingCharacter then

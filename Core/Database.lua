@@ -703,10 +703,12 @@ end
 -- Mailbox
 -------------------------------------------------
 
-function Database:SaveMailbox(mailData)
+-- notLoaded: mails left on the server beyond the inbox limit at this visit
+function Database:SaveMailbox(mailData, notLoaded)
     local charData = self:GetCurrentCharacter()
     if not charData then return end
     charData.mailbox = mailData
+    charData.mailNotLoaded = (notLoaded and notLoaded > 0) and notLoaded or nil
     charData.lastUpdate = time()
     InvalidateItemCounts()
 end
@@ -718,6 +720,11 @@ function Database:GetMailbox(fullName)
         return charData.mailbox or {}
     end
     return {}
+end
+
+function Database:GetMailNotLoadedCount(fullName)
+    local charData = GudaBags_DB.characters[fullName or GetPlayerFullName()]
+    return charData and charData.mailNotLoaded or 0
 end
 
 -------------------------------------------------

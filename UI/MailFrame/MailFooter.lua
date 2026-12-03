@@ -76,7 +76,8 @@ function MailFooter:Hide()
     end
 end
 
-function MailFooter:Update(mailData)
+-- notLoaded: mails the server still holds beyond the inbox limit (last visit)
+function MailFooter:Update(mailData, notLoaded)
     if not frame then return end
 
     mailData = mailData or {}
@@ -101,7 +102,11 @@ function MailFooter:Update(mailData)
         totalMoney = totalMoney + money
     end
 
-    frame.countText:SetText(string.format(L["MAIL_ITEMS_COUNT"], itemCount, mailCount))
+    local countText = string.format(L["MAIL_ITEMS_COUNT"], itemCount, mailCount)
+    if notLoaded and notLoaded > 0 then
+        countText = countText .. " |cff808080· " .. string.format(L["MAIL_MORE_ON_SERVER"], notLoaded) .. "|r"
+    end
+    frame.countText:SetText(countText)
 
     if totalMoney > 0 then
         frame.moneyText:SetText(Utils:FormatMoneyFull(totalMoney))

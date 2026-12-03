@@ -6,13 +6,13 @@ local Stubs = dofile(os.getenv("GUDABAGS_PATH") .. "/tests/stubs.lua")
 local ns, LoadFile = Stubs.NewAddon()
 local T = Stubs.NewChecker()
 
-local handlers, saved = {}, nil
+local handlers, saved, savedNotLoaded = {}, nil, nil
 ns:RegisterModule("Events", {
     Register = function(_, event, fn) handlers[event] = fn end,
     OnPlayerLogin = function() end,
 })
 ns:RegisterModule("Database", {
-    SaveMailbox = function(_, rows) saved = rows end,
+    SaveMailbox = function(_, rows, notLoaded) saved, savedNotLoaded = rows, notLoaded end,
     GetMailbox = function() return {} end,
 })
 ns.GetItemInfo = function() return nil end
@@ -74,5 +74,13 @@ inbox = {{slots = {[3] = {itemID = 0, loaded = false}}}}
 GetInboxItemLink = function() return nil end
 rows = MailScanner:ScanMailbox()
 T.check("one item-less row", #rows == 1 and rows[1].hasItem == false and rows[1].subject == "Subject1")
+
+print("")
+print("Mails held back beyond the inbox limit are counted and saved:")
+T.check("nothing held back when the server sends all", MailScanner:GetNotLoadedCount() == 0)
+GetInboxNumItems = function() return #inbox, #inbox + 12 end
+handlers.MAIL_CLOSED()  -- final scan + save
+T.check("12 more on server", MailScanner:GetNotLoadedCount() == 12)
+T.check("saved with the mailbox", saved ~= nil and savedNotLoaded == 12)
 
 T.finish("mail scanning finds every attachment")
