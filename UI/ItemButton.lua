@@ -315,6 +315,11 @@ local function RefreshAllLockIcons()
     if BagFrame and BagFrame.RefreshLockIcons then
         BagFrame:RefreshLockIcons()
     end
+    -- At a vendor, locked items are faded: protection changed, so re-judge them
+    local SituationFade = ns:GetModule("SituationFade")
+    if BagFrame and SituationFade and SituationFade:GetSituation() == "merchant" then
+        BagFrame:ReapplyItemStates()
+    end
     local BankFrame = ns:GetModule("BankFrame")
     if BankFrame and BankFrame.RefreshLockIcons then
         BankFrame:RefreshLockIcons()
@@ -3216,8 +3221,24 @@ local function StopSearchGlow(button)
     if glow then glow:Hide() end
 end
 
+-- Dimmed because the open window (auction house, vendor, mail, trade) can't take
+-- this item. Folded into the search states below, so an item is dimmed when
+-- either the search or the window says so.
+-- Read-only buttons show another character's cached bags: their bag/slot point
+-- at this character's live slots, so they are never judged.
+local function IsSituationFaded(button)
+    if button.isReadOnly then return false end
+    local SituationFade = ns:GetModule("SituationFade")
+    return SituationFade and SituationFade:ShouldFade(button.itemData) or false
+end
+
 -- Apply spotlight search visual state to a single button
 function ItemButton:SetSearchState(button, isMatch)
+    if isMatch and IsSituationFaded(button) then
+        isMatch = false
+    end
+    -- Read back by UpdateLockForItem, which re-desaturates after an item unlocks
+    button.searchDimmed = not isMatch
     if isMatch then
         -- Matching item: full visibility + Blizzard proc glow (WA "Proc Glow" equiv.)
         button:SetAlpha(1)
@@ -3236,6 +3257,11 @@ end
 
 -- Clear spotlight search visual state from a single button
 function ItemButton:ClearSearchState(button)
+    if IsSituationFaded(button) then
+        self:SetSearchState(button, false)
+        return
+    end
+    button.searchDimmed = false
     button:SetAlpha(1)
     SetItemButtonDesaturated(button, button.itemData and button.itemData.locked or false)
     if button.searchGlow then
@@ -3351,7 +3377,8 @@ function ItemButton:UpdateLockForItem(bagID, slotID)
                 SetItemButtonDesaturated(button, true)
             else
                 button.lockOverlay:Hide()
-                SetItemButtonDesaturated(button, false)
+                -- A button dimmed by search or the open-window fade stays gray
+                SetItemButtonDesaturated(button, button.searchDimmed or false)
             end
 
             -- Refresh user lock icon using live API data (itemData may be stale)

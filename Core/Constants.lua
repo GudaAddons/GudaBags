@@ -555,6 +555,8 @@ Constants.DEFAULTS = {
     trackedBarColumns = 3,
     trackedBarSpacing = 3,
     grayoutJunk = true,
+    -- Dim bag items the open auction house / vendor / mail / trade window can't take
+    fadeSituationalItems = true,
     whiteItemsJunk = false,  -- Treat white equippable items as junk (off by default)
     equipmentBorders = true,
     otherBorders = true,

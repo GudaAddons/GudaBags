@@ -1581,6 +1581,15 @@ function BagFrame:Toggle()
     ns:ProfileStop("Toggle")
 end
 
+-- Re-apply per-button dimming (search + open-window fade) without a relayout.
+-- SituationFade calls this when a vendor/auction/mail/trade window opens or
+-- closes. A hidden frame is caught up on its next Show instead.
+function BagFrame:ReapplyItemStates()
+    if layoutCached and frame and frame:IsShown() then
+        ItemButton:ApplySearchStates(frame, itemButtons)
+    end
+end
+
 -- True when the frame is hidden but still holding a valid, unchanged layout, so
 -- it can be re-shown without a scan/rebuild. Requires layoutCached (any layout
 -- invalidation clears it) and no changes accumulated while hidden.
@@ -1658,6 +1667,8 @@ function BagFrame:Show()
         ns:ProfileStart("fast.show")
         frame:Show()
         ns:ProfileStop("fast.show")
+        -- A vendor/auction/mail/trade window may have opened or closed while hidden
+        ItemButton:ApplySearchStates(frame, itemButtons)
         -- Cooldown updates skip hidden buttons; catch up on any that started while closed
         ItemButton:RefreshCooldowns()
         return

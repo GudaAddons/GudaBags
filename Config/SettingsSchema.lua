@@ -284,7 +284,12 @@ function SettingsSchema.GetIcons()
             { type = "checkbox", key = "markCombatGear", label = L["SETTINGS_MARK_COMBAT_GEAR"], tooltip = L["SETTINGS_MARK_COMBAT_GEAR_TIP"] },
         }},
 
-        -- Row 7 - Cosmetic items (hidden where the client has no cosmetic flag)
+        -- Row 7 - Dim what the open window (auction house, vendor, mail, trade) can't take
+        { type = "row", children = {
+            { type = "checkbox", key = "fadeSituationalItems", label = L["SETTINGS_FADE_SITUATIONAL"], tooltip = L["SETTINGS_FADE_SITUATIONAL_TIP"] },
+        }},
+
+        -- Row 8 - Cosmetic items (hidden where the client has no cosmetic flag)
         { type = "row", hidden = function() return not ns.ExpansionFeatures.HasCosmeticItems end,
           children = {
             { type = "checkbox", key = "markCosmeticItems", label = L["SETTINGS_MARK_COSMETIC"], tooltip = L["SETTINGS_MARK_COSMETIC_TIP"] },

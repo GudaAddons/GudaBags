@@ -104,6 +104,7 @@ UI\Tooltip.lua
 UI\CategoryHeaderPool.lua
 UI\ItemButton.lua
 UI\AuctionSell.lua
+UI\SituationFade.lua
 UI\CharacterDropdown.lua
 
 # Header Components

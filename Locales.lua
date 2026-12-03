@@ -6366,3 +6366,26 @@ for locale, texts in pairs(CATEGORY_FLYOUT_TEXT) do
         target[key] = texts[i]
     end
 end
+
+-------------------------------------------------
+-- Fade items the open window can't take (all locales)
+-------------------------------------------------
+
+local FADE_SITUATIONAL_TEXT = {
+    enUS = { "Fade items that can't be used here", "While an auction house, vendor, mailbox or trade window is open, dim bag items it can't take (soulbound, no sell price, locked, ...)" },
+    frFR = { "Estomper les objets inutilisables ici", "Lorsqu'un hôtel des ventes, un marchand, une boîte aux lettres ou une fenêtre d'échange est ouvert, estomper les objets du sac qu'il ne peut pas prendre (liés, sans prix de vente, verrouillés, ...)" },
+    deDE = { "Hier unbrauchbare Gegenstände abblenden", "Solange Auktionshaus, Händler, Briefkasten oder Handelsfenster offen ist, Taschengegenstände abblenden, die dort nicht angenommen werden (seelengebunden, ohne Verkaufspreis, gesperrt, ...)" },
+    ruRU = { "Затенять неподходящие здесь предметы", "Пока открыт аукцион, торговец, почта или окно обмена, затенять предметы в сумках, которые туда нельзя передать (персональные, без цены продажи, заблокированные, ...)" },
+    ptBR = { "Esmaecer itens que não podem ser usados aqui", "Com a casa de leilões, um vendedor, a caixa de correio ou a janela de troca aberta, esmaecer os itens da bolsa que ela não aceita (vinculados, sem preço de venda, travados, ...)" },
+    esES = { "Atenuar objetos que no se pueden usar aquí", "Con la casa de subastas, un vendedor, el buzón o la ventana de comercio abiertos, atenuar los objetos de la mochila que no admite (ligados, sin precio de venta, bloqueados, ...)" },
+    zhTW = { "淡化此處無法使用的物品", "拍賣場、商人、郵箱或交易視窗開啟時，淡化背包中無法放入的物品（已綁定、無售價、已鎖定等）" },
+    zhCN = { "淡化此处无法使用的物品", "拍卖行、商人、邮箱或交易窗口打开时，淡化背包中无法放入的物品（已绑定、无售价、已锁定等）" },
+    koKR = { "여기서 사용할 수 없는 아이템 흐리게", "경매장, 상인, 우편함 또는 거래 창이 열려 있을 때 넣을 수 없는 가방 아이템을 흐리게 표시합니다 (귀속, 판매가 없음, 잠김 등)" },
+    itIT = { "Attenua gli oggetti non utilizzabili qui", "Con la casa d'aste, un mercante, la cassetta postale o la finestra di scambio aperti, attenua gli oggetti della borsa che non accetta (vincolati, senza prezzo di vendita, bloccati, ...)" },
+}
+FADE_SITUATIONAL_TEXT.esMX = FADE_SITUATIONAL_TEXT.esES
+
+for locale, texts in pairs(FADE_SITUATIONAL_TEXT) do
+    Locales[locale]["SETTINGS_FADE_SITUATIONAL"] = texts[1]
+    Locales[locale]["SETTINGS_FADE_SITUATIONAL_TIP"] = texts[2]
+end
