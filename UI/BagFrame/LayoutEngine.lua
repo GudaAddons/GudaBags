@@ -1056,6 +1056,8 @@ function LayoutEngine:BuildCategorySections(items, isViewingCached, emptyCount, 
                             hasSpecialProperties = firstItem.itemData.hasSpecialProperties,
                             hasDuration = firstItem.itemData.hasDuration,
                             isOpenable = firstItem.itemData.isOpenable,
+                            isBound = firstItem.itemData.isBound,
+                            hasNoValue = firstItem.itemData.hasNoValue,
                             craftingQualityAtlas = firstItem.itemData.craftingQualityAtlas,
                             -- dataPending deliberately NOT copied: IncrementalUpdate
                             -- repaints a pending button from one slot's record, which

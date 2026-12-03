@@ -441,6 +441,8 @@ function ItemScanner:ScanSlotFast(bagID, slot)
             count = itemInfo.stackCount or 1,
             quality = itemQuality or itemInfo.quality or itemInfo.itemQuality or 0,
             locked = itemInfo.isLocked or false,
+            isBound = itemInfo.isBound or false,
+            hasNoValue = itemInfo.hasNoValue or false,
             itemLevel = itemLevel or 0,
             itemMinLevel = itemMinLevel or 0,
             itemType = itemType or "",
@@ -530,6 +532,10 @@ function ItemScanner:ScanSlot(bagID, slot)
         count = itemInfo.stackCount or 1,
         quality = itemQuality or itemInfo.quality or itemInfo.itemQuality or 0,
         locked = itemInfo.isLocked or false,
+        -- Soulbound/account-bound state of this copy. Part of the category cache
+        -- key, so an item that binds (equipping a BoE) gets re-evaluated.
+        isBound = itemInfo.isBound or false,
+        hasNoValue = itemInfo.hasNoValue or false,
         itemLevel = itemLevel or 0,
         itemMinLevel = itemMinLevel or 0,
         itemType = itemType or "",
