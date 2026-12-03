@@ -135,6 +135,7 @@ UI\ProfilesTab.lua
 # BagFrame Components
 UI\BagFrame\BagClassifier.lua
 UI\BagFrame\LayoutEngine.lua
+UI\BlizzardBags.lua
 UI\BagFrame.lua
 
 # BankFrame Components

@@ -6,9 +6,9 @@ local addonName, ns = ...
 --
 -- IUQI decorates bag slots by walking Blizzard's container frames -- it iterates
 -- ContainerFrameUtil_GetShownFrameForID(bagID) and calls EnumerateValidItems on
--- what it finds. GudaBags replaces the bag UI outright and overrides OpenAllBags /
--- OpenBag / OpenBackpack, so those frames are never shown, the lookup returns nil
--- for every bag, and its bag pass finds nothing to decorate. Its tooltip icons are
+-- what it finds. GudaBags replaces the bag UI outright and keeps Blizzard's bag
+-- windows closed inside a hidden parent (UI/BlizzardBags.lua), so the lookup
+-- returns nil for every bag and its bag pass finds nothing to decorate. Its tooltip icons are
 -- unaffected; only the slot icons go missing. The same shape of problem, and the
 -- same remedy, as Compatibility/CanIMogIt.lua.
 --

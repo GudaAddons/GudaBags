@@ -15,6 +15,7 @@ local SearchBar = ns:GetModule("SearchBar")
 local Header = ns:GetModule("Header")
 local BagClassifier = ns:GetModule("BagFrame.BagClassifier")
 local LayoutEngine = ns:GetModule("BagFrame.LayoutEngine")
+local BlizzardBags = ns:GetModule("BlizzardBags")
 local Utils = ns:GetModule("Utils")
 
 -- WoW: Forever has no global GetItemInfo/GetCoinTextureString; resolved in
@@ -1642,8 +1643,8 @@ function BagFrame:Show()
         RestoreFramePosition()
     end
 
-    -- Restore the stock backpack open sound: the addon overwrites Blizzard's
-    -- ToggleBackpack/OpenAllBags globals, so ContainerFrame never plays it.
+    -- Restore the stock backpack open sound: Blizzard's bag windows open inside
+    -- a hidden parent (UI/BlizzardBags.lua), so ContainerFrame never plays it.
     -- Guarded because OpenAllBags fires repeatedly during mail/vendor sessions.
     if not frame:IsShown() then
         PlaySound(SOUNDKIT and SOUNDKIT.IG_BACKPACK_OPEN or 862)
@@ -3580,16 +3581,14 @@ Events:Register("AUCTION_HOUSE_CLOSED", RefreshForInteractionWindow, BagFrame)
 --     B / X), the addon leaves them alone — bagsAutoOpened is cleared by the
 --     frame's OnHide hook the moment the user closes the bags.
 --
--- Blizzard's stock MailFrame/MerchantFrame/etc. OnEvent runs BEFORE our handler
--- in the same event dispatch. We rely on two cooperating pieces:
---   * The OpenAllBags / OpenBag / OpenBackpack overrides (further down) capture
---     frame:IsShown() BEFORE calling Show, so they can reliably tell whether
---     Blizzard's auto-call actually opened the bags (wasShown=false) or the
---     user had them open already (wasShown=true). They set bagsAutoOpened only
---     in the former case.
+-- Blizzard's stock MailFrame/MerchantFrame/etc. call OpenAllBags / CloseAllBags
+-- around these events. We rely on two cooperating pieces:
+--   * The "open" request from the OpenAllBags hook (BlizzardBags:Install,
+--     further down) only claims bagsAutoOpened when it actually opens the
+--     bags; bags the user already had open stay unclaimed.
 --   * inInteraction is set by SmartAutoOpen and cleared by SmartAutoClose, so
---     Blizzard's CloseAllBags during MAIL_CLOSED short-circuits and defers to
---     SmartAutoClose's "did the addon open this?" check.
+--     Blizzard's CloseAllBags during MAIL_CLOSED defers to SmartAutoClose's
+--     "did the addon open this?" check instead of hiding the bags.
 
 local function SmartAutoOpen()
     inInteraction = true
@@ -3611,8 +3610,8 @@ local function SmartAutoClose()
     if bagsAutoOpened and Database:GetSetting("autoCloseBags") then
         BagFrame:Hide()  -- OnHide hook clears bagsAutoOpened
     end
-    -- Defer the inInteraction clear by one frame so the gate in CloseAllBags /
-    -- CloseBag / CloseBackpack stays effective for ALL of Blizzard's interaction
+    -- Defer the inInteraction clear by one frame so the CloseAllBags / CloseBag /
+    -- CloseBackpack hooks still capture it for ALL of Blizzard's interaction
     -- handlers in the current event dispatch, regardless of whether they run
     -- before or after this handler. The order between Blizzard's MerchantFrame
     -- (and MailFrame, etc.) OnEvent and our addon's eventFrame OnEvent is not
@@ -3805,72 +3804,45 @@ Events:OnPlayerLogin(function()
         if frame then ItemButton:BackgroundGrowPool(frame.container, 750) end
     end)
 
-    -- Override default bag functions to use GudaBags
-    ToggleBackpack = function()
-        BagFrame:Toggle()
-    end
-
-    ToggleBag = function(bagID)
-        BagFrame:Toggle()
-    end
-
-    -- OpenAllBags / OpenBag / OpenBackpack:
-    --   Pass through to GudaBags so macros calling these still work, but gate
-    --   by autoOpenBags so Blizzard's MailFrame/MerchantFrame internal calls
-    --   respect the user's auto-open setting.
+    -- Follow Blizzard's bag functions (ToggleAllBags, OpenAllBags, CloseAllBags
+    -- and the rest). They are hooked, never replaced: a replaced global taints
+    -- Blizzard's own callers (see UI/BlizzardBags.lua).
     --
-    --   If the bags are already shown, return early WITHOUT calling Show. This
-    --   is critical: Blizzard's MailFrame calls OpenAllBags on every
-    --   MAIL_INBOX_UPDATE (and similar refresh events) during a mail session,
-    --   so this override fires repeatedly. Calling frame:Show() on an
-    --   already-shown frame can trigger a spurious OnHide → OnShow cycle on
-    --   Classic Anniversary, which our OnHide hook interprets as the user
-    --   closing bags — clearing bagsAutoOpened and breaking the smart-close
-    --   path at MAIL_CLOSED. The guard makes repeat calls a true no-op.
+    -- "open" (OpenAllBags / OpenBag / OpenBackpack):
+    --   Gated by autoOpenBags so Blizzard's MailFrame/MerchantFrame calls
+    --   respect the user's auto-open setting; macros calling these still work.
     --
-    --   First-call semantics: if wasShown == false, this is the one true
-    --   addon-driven open for this interaction. Mark bagsAutoOpened = true so
-    --   SmartAutoClose knows to close them when the interaction ends.
-    local function DoBlizzardOpen()
-        if not Database:GetSetting("autoOpenBags") then return end
-        if frame and frame:IsShown() then return end
-        BagFrame:Show()
-        bagsAutoOpened = true
-    end
-    OpenAllBags  = DoBlizzardOpen
-    OpenBag      = function(bagID) DoBlizzardOpen() end
-    OpenBackpack = DoBlizzardOpen
-
-    -- CloseAllBags / CloseBag / CloseBackpack:
-    --   Short-circuit while inInteraction is true. Blizzard's stock interaction
-    --   handlers (MailFrame_OnEvent etc.) call CloseAllBags BEFORE our own
-    --   handler runs in the same event dispatch — letting it through would
-    --   close bags before SmartAutoClose can apply the "did the addon open
-    --   them?" check. Macros calling these outside an interaction still close
-    --   the bags normally.
-    local function DoBlizzardClose()
-        if inInteraction then
-            -- Inside an active interaction (mail/vendor/AH/etc.). Blizzard's stock
-            -- *_OnHide handler is calling CloseAllBags as part of its close path.
-            -- Treat this as the canonical interaction-close signal and apply our
-            -- smart close, then let MAIL_CLOSED / MERCHANT_CLOSED / etc. fire
-            -- afterwards (where SmartAutoClose is idempotent — bagsAutoOpened will
-            -- already be false from this call's Hide → OnHide hook).
-            --
-            -- Why we can't just rely on the event: in Classic Anniversary,
-            -- MAIL_CLOSED is not dispatched to addon event frames (or fires too
-            -- late), so the only reliable close signal for mail is Blizzard's
-            -- CloseAllBags call here.
+    --   If the bags are already shown, do nothing. Blizzard's MailFrame calls
+    --   OpenAllBags on every MAIL_INBOX_UPDATE (and similar refresh events)
+    --   during a mail session. Calling frame:Show() on an already-shown frame
+    --   can trigger a spurious OnHide → OnShow cycle on Classic Anniversary,
+    --   which our OnHide hook interprets as the user closing bags — clearing
+    --   bagsAutoOpened and breaking the smart-close path at MAIL_CLOSED.
+    --
+    --   If this call opens the bags, it is the addon-driven open for this
+    --   interaction: mark bagsAutoOpened so SmartAutoClose closes them later.
+    --
+    -- "close" (CloseAllBags / CloseBag / CloseBackpack):
+    --   During an interaction, Blizzard's *_OnHide handler calls CloseAllBags as
+    --   part of its close path. Treat it as the interaction-close signal and
+    --   apply the smart close ("did the addon open them?") instead of hiding.
+    --   inInteraction is captured when CloseAllBags is called, before
+    --   SmartAutoClose clears it. In Classic Anniversary MAIL_CLOSED is not
+    --   dispatched to addon event frames (or fires too late), so this call is
+    --   the only reliable close signal for mail. Outside an interaction
+    --   (macros, Escape) the bags close normally.
+    BlizzardBags:Install(function(request, duringInteraction)
+        if request == "toggle" then
+            BagFrame:Toggle()
+        elseif request == "open" then
+            if not Database:GetSetting("autoOpenBags") then return end
+            if frame and frame:IsShown() then return end
+            BagFrame:Show()
+            bagsAutoOpened = true
+        elseif duringInteraction then
             SmartAutoClose()
-            return
+        else
+            BagFrame:Hide()
         end
-        BagFrame:Hide()
-    end
-    CloseAllBags  = DoBlizzardClose
-    CloseBag      = function(bagID) DoBlizzardClose() end
-    CloseBackpack = DoBlizzardClose
-
-    ToggleAllBags = function()
-        BagFrame:Toggle()
-    end
+    end, function() return inInteraction end)
 end, BagFrame)
