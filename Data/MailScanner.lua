@@ -18,6 +18,7 @@ local SAVE_DELAY = 1.0
 local SCAN_DELAY = 0.5
 local RESCAN_DEBOUNCE = 0.3
 local PREDICTED_MAIL_EXPIRY_DAYS = 30
+local MAX_RECEIVE_SLOTS = ATTACHMENTS_MAX_RECEIVE or 16
 
 -- AH purchase tracking state
 local pendingAHPurchase = nil  -- Retail: stores item info between hook and event
@@ -56,13 +57,22 @@ function MailScanner:ScanMailbox()
         if not subject then subject = "" end
 
         local hasAttachments = numAttachments and numAttachments > 0
+        local found = 0
 
         if hasAttachments then
-            for attachIndex = 1, numAttachments do
+            -- numAttachments is a count, not the last slot: items keep their slot
+            -- when others are taken, so they can sit anywhere up to the max.
+            for attachIndex = 1, MAX_RECEIVE_SLOTS do
+                if found >= numAttachments then break end
                 local name, itemID, texture, count, quality, canUse = GetInboxItem(mailIndex, attachIndex)
                 local link = GetInboxItemLink(mailIndex, attachIndex)
+                -- Item data not loaded yet: the link still carries the itemID
+                if not itemID and link then
+                    itemID = tonumber(link:match("item:(%d+)"))
+                end
 
                 if itemID then
+                    found = found + 1
                     local itemType, itemSubType, equipSlot, classID, subClassID
                     if link then
                         _, _, _, _, _, itemType, itemSubType, _, equipSlot,
@@ -95,8 +105,9 @@ function MailScanner:ScanMailbox()
             end
         end
 
-        -- Money-only or no-attachment mails get one row
-        if not hasAttachments then
+        -- Money-only or no-attachment mails get one row, and so does a mail whose
+        -- items could not be read, so it is never missing from the list
+        if found == 0 then
             table.insert(rows, {
                 mailIndex = mailIndex,
                 attachmentIndex = 0,
