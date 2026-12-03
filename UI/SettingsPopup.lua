@@ -1549,7 +1549,8 @@ local function CreateSettingsFrame()
         -- Show/hide the per-chip picker section with its master toggle. Deliberately
         -- not "hiddenChips": rebuilding the tab from inside a chip cell's own click
         -- would tear the control down mid-click — the picker repaints itself instead.
-        if key == "showFilterChips" or key == "showCategoryFlyout" then
+        -- The category panel rows also follow the bag view (bag frame only).
+        if key == "showFilterChips" or key == "showCategoryFlyout" or key == "bagViewType" then
             local featuresContent = tabPanel:GetContent("features")
             if featuresContent and featuresContent.RefreshAll then
                 featuresContent:RefreshAll()

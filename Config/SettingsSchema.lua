@@ -177,10 +177,15 @@ function SettingsSchema.GetFeatures()
         local Database = ns:GetModule("Database")
         return not (Database and Database:GetSetting("showFilterChips"))
     end
-    -- Position and compact style only matter while the category panel is on.
+    -- The category panel only exists in the bag's Category view; its position
+    -- and compact style only matter while it is on.
+    local notCategoryView = function()
+        local Database = ns:GetModule("Database")
+        return not (Database and Database:GetSetting("bagViewType") == "category")
+    end
     local categoryFlyoutOff = function()
         local Database = ns:GetModule("Database")
-        return not (Database and Database:GetSetting("showCategoryFlyout"))
+        return notCategoryView() or not Database:GetSetting("showCategoryFlyout")
     end
     return {
         { type = "separator", label = L["SETTINGS_SECTION_HEADER_BUTTONS"] },
@@ -212,7 +217,8 @@ function SettingsSchema.GetFeatures()
             { type = "checkbox", key = "showDragFlyout", label = L["SETTINGS_SHOW_DRAG_FLYOUT"], tooltip = L["SETTINGS_SHOW_DRAG_FLYOUT_TIP"] },
         }},
         { type = "row", children = {
-            { type = "checkbox", key = "showCategoryFlyout", label = L["SETTINGS_SHOW_CATEGORY_FLYOUT"], tooltip = L["SETTINGS_SHOW_CATEGORY_FLYOUT_TIP"] },
+            { type = "checkbox", key = "showCategoryFlyout", label = L["SETTINGS_SHOW_CATEGORY_FLYOUT"], tooltip = L["SETTINGS_SHOW_CATEGORY_FLYOUT_TIP"],
+              hidden = notCategoryView },
             { type = "checkbox", key = "categoryFlyoutCompact", label = L["SETTINGS_CATEGORY_FLYOUT_COMPACT"], tooltip = L["SETTINGS_CATEGORY_FLYOUT_COMPACT_TIP"],
               hidden = categoryFlyoutOff },
         }},
