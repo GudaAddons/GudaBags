@@ -270,6 +270,10 @@ function BagScanner:AddReagentSlotCounts(specialBags, numSlots, freeSlots)
     entry.free = entry.free + (freeSlots or 0)
 end
 
+-- Footer tooltip labels for the BagClassifier types that are not part of Empty.
+-- (English, as these lines always were.)
+local SPECIAL_BAG_LABELS = { soul = "Soul Bag", quiver = "Quiver", ammo = "Ammo Pouch" }
+
 -- Get slot counts separated by bag type (regular vs special bags)
 -- Returns: regularTotal, regularFree, specialBags table
 -- specialBags format: { [bagType] = { total = N, free = N, name = "Bag Name" }, ... }
@@ -278,6 +282,7 @@ function BagScanner:GetDetailedSlotCounts()
     local regularTotal = 0
     local regularFree = 0
     local specialBags = {}
+    local BagClassifier = ns:GetModule("BagFrame.BagClassifier")
 
     -- IsPlayerBagID rather than a PLAYER_BAG_MIN..PLAYER_BAG_MAX range: that range
     -- stops at 4, so Retail's reagent bag never reached the family check below and
@@ -293,46 +298,27 @@ function BagScanner:GetDetailedSlotCounts()
             local numSlots = bagData.numSlots or 0
             local freeSlots = bagData.freeSlots or 0
 
-            -- Get bag family to determine type
-            local bagFamily = 0
-            if bagID > 0 then
-                local _, family = C_Container.GetContainerNumFreeSlots(bagID)
-                bagFamily = family or 0
-            end
-
-            if bagFamily == 0 then
-                -- Regular bag (including backpack)
+            -- Only bags whose free slots category view keeps out of Empty get a line
+            -- of their own: soul bags, quivers and ammo pouches. Profession bags count
+            -- as regular, as they do for Empty (LayoutEngine:CountLiveEmptySlots asks
+            -- the same BagClassifier), so the footer's free number matches Empty's.
+            local label = BagClassifier and SPECIAL_BAG_LABELS[BagClassifier:GetBagType(bagID)]
+            if label then
+                local entry = specialBags[label]
+                if not entry then
+                    entry = { total = 0, free = 0, name = label }
+                    specialBags[label] = entry
+                end
+                entry.total = entry.total + numSlots
+                entry.free = entry.free + freeSlots
+            else
                 regularTotal = regularTotal + numSlots
                 regularFree = regularFree + freeSlots
-            else
-                -- Special bag - determine type
-                local bagType = self:GetBagTypeFromFamily(bagFamily)
-                if not specialBags[bagType] then
-                    specialBags[bagType] = { total = 0, free = 0, name = bagType }
-                end
-                specialBags[bagType].total = specialBags[bagType].total + numSlots
-                specialBags[bagType].free = specialBags[bagType].free + freeSlots
             end
         end
     end
 
     return regularTotal, regularFree, specialBags
-end
-
--- Helper to get bag type from family (matches BagClassifier logic)
-function BagScanner:GetBagTypeFromFamily(bagFamily)
-    if bagFamily == 0 then return "regular" end
-    if bit.band(bagFamily, 1) ~= 0 then return "Quiver" end
-    if bit.band(bagFamily, 2) ~= 0 then return "Ammo Pouch" end
-    if bit.band(bagFamily, 4) ~= 0 then return "Soul Bag" end
-    if bit.band(bagFamily, 8) ~= 0 then return "Leatherworking Bag" end
-    if bit.band(bagFamily, 16) ~= 0 then return "Inscription Bag" end
-    if bit.band(bagFamily, 32) ~= 0 then return "Herb Bag" end
-    if bit.band(bagFamily, 64) ~= 0 then return "Enchanting Bag" end
-    if bit.band(bagFamily, 128) ~= 0 then return "Engineering Bag" end
-    if bit.band(bagFamily, 512) ~= 0 then return "Gem Bag" end
-    if bit.band(bagFamily, 1024) ~= 0 then return "Mining Bag" end
-    return "Special Bag"
 end
 
 function BagScanner:GetAllItems()

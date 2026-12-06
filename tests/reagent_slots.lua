@@ -170,25 +170,33 @@ T.check("saved: Reagent first slot 2 with icon", firstReagent and firstReagent.b
 -- Footer counts (Data/BagScanner.lua) ------------------------------------------
 -- The reagent bag is found by its slot, whatever family the client reports for it,
 -- and stays out of the regular count.
+-- Bag 2 is a herb bag (profession: regular, as Empty counts it); bag 3 a soul bag.
 local scans = {
     [0] = {numSlots = 16, freeSlots = 4, slots = {}},
     [1] = {numSlots = 10, freeSlots = 10, slots = {}},
+    [2] = {numSlots = 20, freeSlots = 5, slots = {}},
+    [3] = {numSlots = 24, freeSlots = 20, slots = {}},
     [REAGENT_BAG] = {numSlots = 36, freeSlots = 30, slots = {}},
 }
+local bagTypes = {[2] = "herb", [3] = "soul", [REAGENT_BAG] = "reagent"}
+ns:GetModule("BagFrame.BagClassifier").GetBagType = function(_, bagID) return bagTypes[bagID] or "regular" end
 ns:RegisterModule("ItemScanner", {ScanContainer = function(_, bagID) return scans[bagID] end})
 ns:RegisterModule("Events", setmetatable({}, {__index = function() return function() end end}))
-C_Container.GetContainerNumFreeSlots = function() return 0, 0 end  -- family 0 for every bag
-ns.Constants.BAG_IDS = {0, 1, REAGENT_BAG}
+ns.Constants.BAG_IDS = {0, 1, 2, 3, REAGENT_BAG}
 ns.Constants.KEYRING_BAG_ID = nil
 local realIsPlayerBagID = ns.Constants.IsPlayerBagID
-ns.Constants.IsPlayerBagID = function(bagID) return bagID == 0 or bagID == 1 or bagID == REAGENT_BAG end
+ns.Constants.IsPlayerBagID = function(bagID) return (bagID >= 0 and bagID <= 3) or bagID == REAGENT_BAG end
 ns.L = setmetatable({BAG_NAME_REAGENT_BAG = "Reagent Bag"}, {__index = function(_, k) return k end})
 LoadFile("Data/BagScanner.lua")
 local BagScanner = ns:GetModule("BagScanner")
 BagScanner:ScanAllBags()
 local regularTotal, regularFree, specialBags = BagScanner:GetDetailedSlotCounts()
-T.check("footer: regular count leaves the reagent bag out (26 slots, 14 free)",
-    regularTotal == 26 and regularFree == 14)
+T.check("footer: regular count has backpack, bag and herb bag, not soul or reagent (46 slots, 19 free)",
+    regularTotal == 46 and regularFree == 19)
+T.check("footer: profession bag gets no tooltip line of its own", specialBags["Herb Bag"] == nil
+    and specialBags.herb == nil)
+T.check("footer: soul bag keeps its tooltip line 4/24", specialBags["Soul Bag"]
+    and specialBags["Soul Bag"].total == 24 and specialBags["Soul Bag"].free == 20)
 local reagent = specialBags.reagent
 T.check("footer: reagent bag has its own tooltip entry 6/36",
     reagent and reagent.total == 36 and reagent.free == 30)

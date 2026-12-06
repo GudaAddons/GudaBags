@@ -78,7 +78,8 @@ reagent bag's icon, absent when the bag is full or missing, or the Empty
 category is off), and live and saved bags count the same. Also loads the real
 `Data/BagScanner.lua`: the footer's regular count leaves the reagent bag out
 (found by its slot, whatever family the client reports) and lists it as its own
-localized tooltip entry.
+localized tooltip entry; profession bags count as regular (as Empty counts them)
+while soul bags keep their own line.
 
 **Profile import** (`profile_import.lua`) — export → import round trip through
 the real `Core/ProfileManager.lua`, and that hostile import strings (a huge
