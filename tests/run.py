@@ -83,7 +83,7 @@ def main():
         for name in ("locale_matrix", "expansion_matrix", "search_parser", "category_manager",
                      "profile_import", "guild_prune", "bag_conflicts", "theme_keys",
                      "forever_identity", "trade_bulk", "situation_fade", "mail_scan",
-                     "blizzard_bags"):
+                     "blizzard_bags", "reagent_slots"):
             print("")
             sys.stdout.flush()
             failures += harness_pass(name)

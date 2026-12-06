@@ -178,7 +178,7 @@ local buttonPositions = {}   -- Key: button -> {x, y, index} for reflow detectio
 local categoryViewItems = {} -- Array of {itemKey, bagID, slot, categoryId, count} for current layout
 local lastCategoryLayout = nil -- Previous categoryViewItems for comparison
 -- Containers the last category rebuild rendered. IncrementalUpdate counts Empty/Soul/
--- Quiver over this same list (LayoutEngine:CountLiveEmptySlots) so its count cannot
+-- Quiver/Reagent over this same list (LayoutEngine:CountLiveEmptySlots) so its count cannot
 -- disagree with the rebuild's. A container change rebuilds via the capacity guard.
 local lastCategoryBagsToShow = nil
 local lastButtonByCategory = {} -- Key: categoryId -> last item button (for drop indicator anchor)
@@ -191,8 +191,9 @@ local lastButtonByCategory = {} -- Key: categoryId -> last item button (for drop
 -- bag update took depended on which function had last written this, not on what
 -- happened to the bags. Every writer now stores occupied slots.
 local lastOccupiedSlotCount = 0
-local pseudoItemButtons = {} -- Track Empty/Soul/Quiver pseudo-item buttons for proper release
-                             -- Keys are "Empty:<categoryId>", "Soul:<categoryId>", or "Quiver:<categoryId>"
+local pseudoItemButtons = {} -- Track Empty/Soul/Quiver/Reagent pseudo-item buttons for proper release
+                             -- Keys are "Empty:<categoryId>", "Soul:<categoryId>", "Quiver:<categoryId>",
+                             -- or "Reagent:<categoryId>" (free reagent bag slots, shown in the Empty section)
 
 -- Drag state tracking (drag flyout bar + CategoryFlyout). A drag never changes
 -- the layout: empty categories are offered in the CategoryFlyout bar beside the
@@ -221,7 +222,7 @@ local categoryRefreshTimer = nil
 
 -- Headroom added to the item count when sizing the in-combat pool check below.
 -- A layout needs at most one button per carried item plus its pseudo slots: Empty,
--- Soul and Quiver, one each. (A drag used to add a DropTarget per empty category,
+-- Soul, Quiver and Reagent, one each. (A drag used to add a DropTarget per empty category,
 -- which is what this margin was sized for; empty categories now live in the
 -- CategoryFlyout bar instead.) The margin is deliberately left generous: being
 -- generous only costs a deferral, while being short would let Refresh reach
@@ -1118,7 +1119,8 @@ function BagFrame:RefreshCategoryView(bags, bagsToShow, settings, hasSearch, isV
 
     -- Collect items and count empty slots (including soul bag slots)
     ns:ProfileStart("cat.collect")
-    local items, emptyCount, firstEmptySlot, soulEmptyCount, firstSoulEmptySlot, quiverEmptyCount, firstQuiverEmptySlot = LayoutEngine:CollectItemsForCategoryView(bagsToShow, bags, isViewingCached)
+    local items, emptyCount, firstEmptySlot, soulEmptyCount, firstSoulEmptySlot, quiverEmptyCount, firstQuiverEmptySlot,
+        reagentEmptyCount, firstReagentEmptySlot = LayoutEngine:CollectItemsForCategoryView(bagsToShow, bags, isViewingCached)
     ns:ProfileStop("cat.collect")
 
     -- Note: Search filtering removed - now uses alpha dimming like Single View
@@ -1201,7 +1203,8 @@ function BagFrame:RefreshCategoryView(bags, bagsToShow, settings, hasSearch, isV
 
     -- Build category sections (include empty slot count for "Empty" and "Soul" categories)
     ns:ProfileStart("cat.build")
-    local sections = LayoutEngine:BuildCategorySections(items, isViewingCached, emptyCount, firstEmptySlot, soulEmptyCount, firstSoulEmptySlot, nil, quiverEmptyCount, firstQuiverEmptySlot)
+    local sections = LayoutEngine:BuildCategorySections(items, isViewingCached, emptyCount, firstEmptySlot, soulEmptyCount, firstSoulEmptySlot, nil, quiverEmptyCount, firstQuiverEmptySlot,
+        reagentEmptyCount, firstReagentEmptySlot)
     ns:ProfileStop("cat.build")
     lastCategorySections = sections
 
@@ -1422,6 +1425,8 @@ RenderCategoryItem = function(st, index)
             prefix = "Soul:"
         elseif itemData.isQuiverSlots then
             prefix = "Quiver:"
+        elseif itemData.isReagentSlots then
+            prefix = "Reagent:"
         else
             prefix = "Empty:"
         end
@@ -2099,10 +2104,12 @@ function BagFrame:IncrementalUpdate(dirtyBags)
         local emptyCount, firstEmptyBagID, firstEmptySlot = 0, nil, nil
         local soulEmptyCount, firstSoulBagID, firstSoulSlot = 0, nil, nil
         local quiverEmptyCount, firstQuiverBagID, firstQuiverSlot = 0, nil, nil
+        local reagentEmptyCount, firstReagentBagID, firstReagentSlot = 0, nil, nil
         if haveCounts then
             emptyCount, firstEmptyBagID, firstEmptySlot,
                 soulEmptyCount, firstSoulBagID, firstSoulSlot,
-                quiverEmptyCount, firstQuiverBagID, firstQuiverSlot =
+                quiverEmptyCount, firstQuiverBagID, firstQuiverSlot,
+                reagentEmptyCount, firstReagentBagID, firstReagentSlot =
                 LayoutEngine:CountLiveEmptySlots(lastCategoryBagsToShow)
         else
             needsFullRefresh = true
@@ -2157,6 +2164,25 @@ function BagFrame:IncrementalUpdate(dirtyBags)
             needsFullRefresh = true
         end
 
+        -- The Reagent pseudo button lives in the Empty section, so it follows the
+        -- Empty category's enabled state, with the same appear/disappear split.
+        local reagentButtonExists = FindPseudoItemButton("Reagent") ~= nil
+        local reagentNeedsButton = LayoutEngine:PseudoNeedsButton("Empty", reagentEmptyCount, reagentButtonExists)
+        if not haveCounts then
+            -- needsFullRefresh already set
+        elseif reagentNeedsButton and not reagentButtonExists then
+            if slotsFreedThisPass > 0 then
+                ns:Debug("CategoryView DEFER: Reagent slots owed, ghosts hold the freed slots")
+                categoryLayoutStale = true
+            else
+                ns:Debug("CategoryView REFRESH: Reagent slots appeared without a removal")
+                needsFullRefresh = true
+            end
+        elseif not reagentNeedsButton and reagentButtonExists then
+            ns:Debug("CategoryView REFRESH: Reagent slots no longer needed")
+            needsFullRefresh = true
+        end
+
         -- Detect items whose category has become Soul/Quiver since the last layout.
         -- Two cases need a full refresh:
         --   1. Brand-new slot: an item was looted into a previously empty soul/quiver bag slot
@@ -2190,6 +2216,7 @@ function BagFrame:IncrementalUpdate(dirtyBags)
             LayoutEngine:UpdatePseudoButton(FindPseudoItemButton("Empty"), emptyCount, firstEmptyBagID, firstEmptySlot)
             LayoutEngine:UpdatePseudoButton(FindPseudoItemButton("Soul"), soulEmptyCount, firstSoulBagID, firstSoulSlot)
             LayoutEngine:UpdatePseudoButton(FindPseudoItemButton("Quiver"), quiverEmptyCount, firstQuiverBagID, firstQuiverSlot)
+            LayoutEngine:UpdatePseudoButton(FindPseudoItemButton("Reagent"), reagentEmptyCount, firstReagentBagID, firstReagentSlot)
         end
 
         -- totalCurrentItems is already an occupied-slot count, matching what

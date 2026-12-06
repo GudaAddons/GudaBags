@@ -71,6 +71,12 @@ window moves nothing, a lost server answer / closed trade / mid-fill error never
 leaves the shortcut stuck, the shortcut is off outside trade, in combat or with
 the setting off, and `BagStacks:GetBulkTarget()` picks mail, trade or nothing.
 
+**Reagent slots** (`reagent_slots.lua`) — loads the real
+`UI/BagFrame/LayoutEngine.lua`: reagent bag free slots never count toward Empty,
+get their own Reagent pseudo item after Empty in the Empty section (with the
+reagent bag's icon, absent when the bag is full or missing, or the Empty
+category is off), and live and saved bags count the same.
+
 **Profile import** (`profile_import.lua`) — export → import round trip through
 the real `Core/ProfileManager.lua`, and that hostile import strings (a huge
 element count, absurd nesting, garbage) are rejected immediately instead of

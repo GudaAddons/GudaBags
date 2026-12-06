@@ -510,7 +510,9 @@ end
 local CATEGORY_HEADER_HEIGHT = Constants.CATEGORY_UI.HEADER_HEIGHT
 
 -- Collect items for category view (skips empty slots but counts them)
--- Returns array of {bagID, slot, itemData}, emptyCount, firstEmptySlot, soulEmptyCount, firstSoulEmptySlot
+-- Returns array of {bagID, slot, itemData}, emptyCount, firstEmptySlot, soulEmptyCount,
+-- firstSoulEmptySlot, quiverEmptyCount, firstQuiverEmptySlot, reagentEmptyCount,
+-- firstReagentEmptySlot ({bagID, slot, texture}: texture is the reagent bag's own icon)
 -- forceSoulVisible: if true, overrides hideSoulItems setting (used by bank view)
 function LayoutEngine:CollectItemsForCategoryView(bagsToShow, bags, isViewingCached, forceSoulVisible, forceQuiverVisible)
     local items = {}
@@ -520,6 +522,8 @@ function LayoutEngine:CollectItemsForCategoryView(bagsToShow, bags, isViewingCac
     local firstSoulEmptySlot = nil  -- {bagID, slot} of first soul bag empty slot
     local quiverEmptyCount = 0
     local firstQuiverEmptySlot = nil  -- {bagID, slot} of first quiver/ammo bag empty slot
+    local reagentEmptyCount = 0
+    local firstReagentEmptySlot = nil  -- {bagID, slot, texture} of first reagent bag empty slot
 
     -- Check if soul shard / quiver items should be hidden (category view toggles)
     -- Bank view always shows them (no toggle button in bank footer)
@@ -555,6 +559,7 @@ function LayoutEngine:CollectItemsForCategoryView(bagsToShow, bags, isViewingCac
         end
         -- Reagent bag free slots only take reagents, so they are not "Empty" slots:
         -- counting them made Empty claim free space while the ordinary bags were full.
+        -- They get their own Reagent pseudo item in the Empty section instead.
         local isReagentBag = bagInfo.isReagentBag
 
         if bagInfo.isKeyring then
@@ -642,7 +647,12 @@ function LayoutEngine:CollectItemsForCategoryView(bagsToShow, bags, isViewingCac
                         if not firstQuiverEmptySlot then
                             firstQuiverEmptySlot = {bagID = bagID, slot = slot}
                         end
-                    elseif not isReagentBag then
+                    elseif isReagentBag then
+                        reagentEmptyCount = reagentEmptyCount + 1
+                        if not firstReagentEmptySlot then
+                            firstReagentEmptySlot = {bagID = bagID, slot = slot}
+                        end
+                    else
                         emptyCount = emptyCount + 1
                         if not firstEmptySlot then
                             firstEmptySlot = {bagID = bagID, slot = slot}
@@ -656,15 +666,25 @@ function LayoutEngine:CollectItemsForCategoryView(bagsToShow, bags, isViewingCac
     -- Live view: empty counts come from live data (accurate even if the scan cache is
     -- stale), through the same function IncrementalUpdate uses
     if not isViewingCached then
-        local emptyBag, emptySlot, soulBag, soulSlot, quiverBag, quiverSlot
+        local emptyBag, emptySlot, soulBag, soulSlot, quiverBag, quiverSlot, reagentBag, reagentSlot
         emptyCount, emptyBag, emptySlot, soulEmptyCount, soulBag, soulSlot,
-            quiverEmptyCount, quiverBag, quiverSlot = self:CountLiveEmptySlots(bagsToShow)
+            quiverEmptyCount, quiverBag, quiverSlot,
+            reagentEmptyCount, reagentBag, reagentSlot = self:CountLiveEmptySlots(bagsToShow)
         firstEmptySlot = emptyBag and {bagID = emptyBag, slot = emptySlot} or nil
         firstSoulEmptySlot = soulBag and {bagID = soulBag, slot = soulSlot} or nil
         firstQuiverEmptySlot = quiverBag and {bagID = quiverBag, slot = quiverSlot} or nil
+        firstReagentEmptySlot = reagentBag and {bagID = reagentBag, slot = reagentSlot} or nil
     end
 
-    return items, emptyCount, firstEmptySlot, soulEmptyCount, firstSoulEmptySlot, quiverEmptyCount, firstQuiverEmptySlot
+    -- The Reagent pseudo item wears the reagent bag's own icon (saved with the bag, so
+    -- it is there for another character's saved bags too)
+    if firstReagentEmptySlot then
+        local reagentBagData = bags[firstReagentEmptySlot.bagID]
+        firstReagentEmptySlot.texture = reagentBagData and reagentBagData.containerTexture
+    end
+
+    return items, emptyCount, firstEmptySlot, soulEmptyCount, firstSoulEmptySlot, quiverEmptyCount, firstQuiverEmptySlot,
+        reagentEmptyCount, firstReagentEmptySlot
 end
 
 -- Live free-slot counts behind the category view's Empty / Soul / Quiver pseudo items,
@@ -679,11 +699,13 @@ end
 -- just because a different path computed it.
 --
 -- Keyring and reagent bag free slots are never Empty (reagent slots only take
--- reagents; the keyring only takes keys). Profession bags count as Empty, as they
--- always have on a rebuild.
+-- reagents; the keyring only takes keys). Reagent bag free slots are counted on
+-- their own for the Reagent pseudo item; keyring slots are not counted at all.
+-- Profession bags count as Empty, as they always have on a rebuild.
 --
 -- Returns emptyCount, firstEmptyBagID, firstEmptySlot, soulEmptyCount,
--- firstSoulBagID, firstSoulSlot, quiverEmptyCount, firstQuiverBagID, firstQuiverSlot.
+-- firstSoulBagID, firstSoulSlot, quiverEmptyCount, firstQuiverBagID, firstQuiverSlot,
+-- reagentEmptyCount, firstReagentBagID, firstReagentSlot.
 -- Plain values rather than {bagID, slot} tables: IncrementalUpdate runs per bag
 -- event and must not allocate (Rule 2).
 --
@@ -692,10 +714,11 @@ end
 -- soul bag or quiver for a regular bag of the same size does not change the capacity
 -- signature, so no rebuild refreshes them.
 function LayoutEngine:CountLiveEmptySlots(bagsToShow)
-    local emptyCount, soulEmptyCount, quiverEmptyCount = 0, 0, 0
+    local emptyCount, soulEmptyCount, quiverEmptyCount, reagentEmptyCount = 0, 0, 0, 0
     local firstEmptyBagID, firstEmptySlot
     local firstSoulBagID, firstSoulSlot
     local firstQuiverBagID, firstQuiverSlot
+    local firstReagentBagID, firstReagentSlot
 
     local BagClassifier = ns:GetModule("BagFrame.BagClassifier")
     local GetContainerNumSlots = C_Container.GetContainerNumSlots
@@ -704,7 +727,20 @@ function LayoutEngine:CountLiveEmptySlots(bagsToShow)
     local SlotItem = C_Container.GetContainerItemID or C_Container.GetContainerItemInfo
 
     for _, bagInfo in ipairs(bagsToShow) do
-        if not bagInfo.isKeyring and not bagInfo.isReagentBag then
+        if bagInfo.isReagentBag then
+            local bagID = bagInfo.bagID
+            local numSlots = GetContainerNumSlots(bagID)
+            if numSlots and numSlots > 0 then
+                for slot = 1, numSlots do
+                    if SlotItem(bagID, slot) == nil then
+                        reagentEmptyCount = reagentEmptyCount + 1
+                        if not firstReagentBagID then
+                            firstReagentBagID, firstReagentSlot = bagID, slot
+                        end
+                    end
+                end
+            end
+        elseif not bagInfo.isKeyring then
             local bagID = bagInfo.bagID
             local isSoulBag, isQuiverBag
             if BagClassifier then
@@ -743,7 +779,8 @@ function LayoutEngine:CountLiveEmptySlots(bagsToShow)
     end
 
     return emptyCount, firstEmptyBagID, firstEmptySlot, soulEmptyCount, firstSoulBagID, firstSoulSlot,
-        quiverEmptyCount, firstQuiverBagID, firstQuiverSlot
+        quiverEmptyCount, firstQuiverBagID, firstQuiverSlot,
+        reagentEmptyCount, firstReagentBagID, firstReagentSlot
 end
 
 -- True when BuildCategorySections would give this pseudo category ("Empty", "Soul",
@@ -799,7 +836,9 @@ end
 -- firstEmptySlot: {bagID, slot} of first empty slot for click handling
 -- soulEmptyCount: number of soul bag empty slots
 -- firstSoulEmptySlot: {bagID, slot} of first soul bag empty slot
-function LayoutEngine:BuildCategorySections(items, isViewingCached, emptyCount, firstEmptySlot, soulEmptyCount, firstSoulEmptySlot, forceSoulVisible, quiverEmptyCount, firstQuiverEmptySlot)
+-- reagentEmptyCount: number of reagent bag empty slots (shown in the Empty section)
+-- firstReagentEmptySlot: {bagID, slot, texture} of first reagent bag empty slot
+function LayoutEngine:BuildCategorySections(items, isViewingCached, emptyCount, firstEmptySlot, soulEmptyCount, firstSoulEmptySlot, forceSoulVisible, quiverEmptyCount, firstQuiverEmptySlot, reagentEmptyCount, firstReagentEmptySlot)
     local CategoryManager = ns:GetModule("CategoryManager")
     if not CategoryManager then
         return {{ categoryId = "All", categoryName = "All Items", categoryIcon = nil, items = items }}
@@ -924,6 +963,27 @@ function LayoutEngine:BuildCategorySections(items, isViewingCached, emptyCount, 
             },
         }
         table.insert(emptySection.items, emptyItem)
+    end
+
+    -- Add pseudo-item for free reagent bag slots right after it, in the same "Empty"
+    -- section. Reagent slots only take reagents, so they are not part of Empty's count.
+    reagentEmptyCount = reagentEmptyCount or 0
+    if reagentEmptyCount > 0 and sectionMap["Empty"] and firstReagentEmptySlot then
+        local reagentItem = {
+            bagID = firstReagentEmptySlot.bagID,
+            slot = firstReagentEmptySlot.slot,
+            itemData = {
+                bagID = firstReagentEmptySlot.bagID,
+                slot = firstReagentEmptySlot.slot,
+                isEmptySlots = true,
+                isReagentSlots = true,
+                emptyCount = reagentEmptyCount,
+                texture = firstReagentEmptySlot.texture or "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag",
+                count = reagentEmptyCount,
+                name = "Reagent Bag Slots",
+            },
+        }
+        table.insert(sectionMap["Empty"].items, reagentItem)
     end
 
     -- Add pseudo-item to "Soul" category if there are soul bag empty slots
@@ -1175,9 +1235,11 @@ local function CategorySortComparator(a, b)
     local aData = a.itemData
     local bData = b.itemData
 
-    -- Pseudo slots (Empty/Soul/Quiver/DropTarget) carry no itemID and no class.
+    -- Pseudo slots (Empty/Soul/Quiver/Reagent) carry no itemID and no class.
     -- They have always skipped the class/subclass comparison, so keeping that
-    -- guard leaves their position within the section unchanged.
+    -- guard leaves their position within the section unchanged. Empty and Reagent
+    -- share the Empty section and fall through to the name test below: "Empty
+    -- Slots" sorts before "Reagent Bag Slots", which keeps Reagent after Empty.
     local bothTyped = aData.itemID ~= nil and bData.itemID ~= nil
 
     local aQuality = aData.quality or 0
