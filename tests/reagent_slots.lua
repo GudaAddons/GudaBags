@@ -105,9 +105,28 @@ T.check("build: Empty pseudo first", a and a.itemData.isEmptySlots and not a.ite
 T.check("build: Reagent pseudo second", b and b.itemData.isEmptySlots and b.itemData.isReagentSlots
     and b.itemData.emptyCount == 4 and b.itemData.texture == REAGENT_ICON)
 
--- The section sorter must keep Reagent after Empty
-LayoutEngine:SortCategoryItems(empty.items, false)
-T.check("sort: Reagent stays after Empty", empty.items[2].itemData.isReagentSlots == true)
+-- The section sorter must keep Reagent after Empty, whatever order it gets them in
+-- and whatever the pseudo items are named (pseudoOrder, not the English names)
+local reversed = {empty.items[2], empty.items[1]}
+reversed[1].itemData.name, reversed[2].itemData.name = "A", "Z"
+LayoutEngine:SortCategoryItems(reversed, false)
+T.check("sort: Reagent stays after Empty", reversed[1].itemData.isReagentSlots ~= true
+    and reversed[2].itemData.isReagentSlots == true)
+
+-- In-place update: count, slot and (Reagent) icon follow without a rebuild
+local painted = {}
+SetItemButtonCount = function(btn, n) painted.count = n end
+SetItemButtonTexture = function(btn, tex) painted.texture = tex end
+local button = {itemData = {texture = REAGENT_ICON, emptyCount = 4, count = 4},
+    wrapper = {SetID = function() end}, SetID = function() end}
+LayoutEngine:UpdatePseudoButton(button, 3, REAGENT_BAG, 4, 12345)
+T.check("update: count and icon follow a same-size bag swap",
+    painted.count == 3 and painted.texture == 12345 and button.itemData.texture == 12345)
+painted.texture = nil
+LayoutEngine:UpdatePseudoButton(button, 3, REAGENT_BAG, 4, 12345)
+T.check("update: unchanged icon is not repainted", painted.texture == nil)
+LayoutEngine:UpdatePseudoButton(button, 2, REAGENT_BAG, 5)
+T.check("update: no icon given leaves it alone", button.itemData.texture == 12345)
 
 -- Full reagent bag: no Reagent pseudo
 SetLive(6)

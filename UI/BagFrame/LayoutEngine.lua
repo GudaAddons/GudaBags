@@ -727,36 +727,32 @@ function LayoutEngine:CountLiveEmptySlots(bagsToShow)
     local SlotItem = C_Container.GetContainerItemID or C_Container.GetContainerItemInfo
 
     for _, bagInfo in ipairs(bagsToShow) do
-        if bagInfo.isReagentBag then
+        if not bagInfo.isKeyring then
             local bagID = bagInfo.bagID
-            local numSlots = GetContainerNumSlots(bagID)
-            if numSlots and numSlots > 0 then
-                for slot = 1, numSlots do
-                    if SlotItem(bagID, slot) == nil then
-                        reagentEmptyCount = reagentEmptyCount + 1
-                        if not firstReagentBagID then
-                            firstReagentBagID, firstReagentSlot = bagID, slot
-                        end
-                    end
-                end
-            end
-        elseif not bagInfo.isKeyring then
-            local bagID = bagInfo.bagID
+            local isReagentBag = bagInfo.isReagentBag
+            -- The reagent bag is a fixed slot, so it needs no live type check
             local isSoulBag, isQuiverBag
-            if BagClassifier then
-                local bagType = BagClassifier:GetBagType(bagID)
-                isSoulBag = (bagType == "soul")
-                isQuiverBag = (bagType == "quiver" or bagType == "ammo")
-            else
-                isSoulBag = bagInfo.isSoulBag
-                isQuiverBag = bagInfo.isQuiverBag
+            if not isReagentBag then
+                if BagClassifier then
+                    local bagType = BagClassifier:GetBagType(bagID)
+                    isSoulBag = (bagType == "soul")
+                    isQuiverBag = (bagType == "quiver" or bagType == "ammo")
+                else
+                    isSoulBag = bagInfo.isSoulBag
+                    isQuiverBag = bagInfo.isQuiverBag
+                end
             end
 
             local numSlots = GetContainerNumSlots(bagID)
             if numSlots and numSlots > 0 then
                 for slot = 1, numSlots do
                     if SlotItem(bagID, slot) == nil then
-                        if isSoulBag then
+                        if isReagentBag then
+                            reagentEmptyCount = reagentEmptyCount + 1
+                            if not firstReagentBagID then
+                                firstReagentBagID, firstReagentSlot = bagID, slot
+                            end
+                        elseif isSoulBag then
                             soulEmptyCount = soulEmptyCount + 1
                             if not firstSoulBagID then
                                 firstSoulBagID, firstSoulSlot = bagID, slot
@@ -813,13 +809,19 @@ end
 -- Repaint an existing Empty / Soul / Quiver pseudo button in place: new count, and
 -- the first free slot it routes clicks and drops to. Both frames' IncrementalUpdate
 -- use this; keep it in step with the pseudo-item fields BuildCategorySections sets.
-function LayoutEngine:UpdatePseudoButton(button, count, bagID, slot)
+-- texture (optional): the Reagent button wears its bag's icon, and swapping in a
+-- reagent bag of the same size does not rebuild the layout, so the icon is passed in.
+function LayoutEngine:UpdatePseudoButton(button, count, bagID, slot, texture)
     if not button then return end
     SetItemButtonCount(button, count)
     local itemData = button.itemData
     if itemData then
         itemData.emptyCount = count
         itemData.count = count
+        if texture and itemData.texture ~= texture then
+            itemData.texture = texture
+            SetItemButtonTexture(button, texture)
+        end
         if bagID then
             itemData.bagID = bagID
             itemData.slot = slot
@@ -956,6 +958,7 @@ function LayoutEngine:BuildCategorySections(items, isViewingCached, emptyCount, 
                 bagID = firstEmptySlot.bagID,
                 slot = firstEmptySlot.slot,
                 isEmptySlots = true,
+                pseudoOrder = 1,  -- before Reagent (CategorySortComparator)
                 emptyCount = emptyCount,
                 texture = "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag",
                 count = emptyCount,
@@ -977,6 +980,7 @@ function LayoutEngine:BuildCategorySections(items, isViewingCached, emptyCount, 
                 slot = firstReagentEmptySlot.slot,
                 isEmptySlots = true,
                 isReagentSlots = true,
+                pseudoOrder = 2,  -- after Empty (CategorySortComparator)
                 emptyCount = reagentEmptyCount,
                 texture = firstReagentEmptySlot.texture or "Interface\\PaperDoll\\UI-PaperDoll-Slot-Bag",
                 count = reagentEmptyCount,
@@ -1235,11 +1239,16 @@ local function CategorySortComparator(a, b)
     local aData = a.itemData
     local bData = b.itemData
 
+    -- Empty and Reagent share the Empty section; pseudoOrder keeps Reagent after
+    -- Empty without leaning on their (English, unlocalized) names
+    local aPseudo, bPseudo = aData.pseudoOrder, bData.pseudoOrder
+    if aPseudo and bPseudo and aPseudo ~= bPseudo then
+        return aPseudo < bPseudo
+    end
+
     -- Pseudo slots (Empty/Soul/Quiver/Reagent) carry no itemID and no class.
     -- They have always skipped the class/subclass comparison, so keeping that
-    -- guard leaves their position within the section unchanged. Empty and Reagent
-    -- share the Empty section and fall through to the name test below: "Empty
-    -- Slots" sorts before "Reagent Bag Slots", which keeps Reagent after Empty.
+    -- guard leaves their position within the section unchanged.
     local bothTyped = aData.itemID ~= nil and bData.itemID ~= nil
 
     local aQuality = aData.quality or 0

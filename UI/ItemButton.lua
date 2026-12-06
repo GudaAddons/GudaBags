@@ -1577,20 +1577,8 @@ local function CreateButton(parent)
         local isSoulCategory = btn.categoryId == "Soul" or (btn.itemData and btn.itemData.isSoulSlots)
         -- Check if this is a Quiver category pseudo-item (Hunter equivalent of Soul)
         local isQuiverCategory = btn.categoryId == "Quiver" or (btn.itemData and btn.itemData.isQuiverSlots)
-
-        -- Reagent pseudo-item (sits in the Empty section): free slots of the reagent bag only
-        if btn.itemData and btn.itemData.isReagentSlots then
-            local reagentBag = ns.Constants.REAGENT_BAG
-            local numSlots = reagentBag and C_Container.GetContainerNumSlots(reagentBag)
-            if numSlots and numSlots > 0 then
-                for slotID = 1, numSlots do
-                    if not C_Container.GetContainerItemInfo(reagentBag, slotID) then
-                        return reagentBag, slotID
-                    end
-                end
-            end
-            return nil, nil
-        end
+        -- Reagent pseudo-item: it sits in the Empty section, so only its flag tells it apart
+        local isReagentSlots = btn.itemData and btn.itemData.isReagentSlots
 
         -- Determine if this button belongs to the bank or player bags
         -- by checking the current bagID on the button
@@ -1621,7 +1609,9 @@ local function CreateButton(parent)
 
                 -- Match bag type to category
                 local shouldSearchThisBag = false
-                if isSoulCategory then
+                if isReagentSlots then
+                    shouldSearchThisBag = (bagType == "reagent")
+                elseif isSoulCategory then
                     shouldSearchThisBag = isSoulBag
                 elseif isQuiverCategory then
                     shouldSearchThisBag = isQuiverBag

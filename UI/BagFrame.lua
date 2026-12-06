@@ -319,6 +319,28 @@ local function FindPseudoItemButton(pseudoType)
     return nil
 end
 
+-- Whether a pseudo button (Empty, Quiver, Reagent) has to appear or disappear, for
+-- IncrementalUpdate. categoryId is the category whose section holds the button
+-- (Reagent sits in Empty's). Returns "refresh" (rebuild now), "defer" (ghosts hold
+-- the freed slots; mark the layout stale) or nil (no change). See IncrementalUpdate
+-- for why the two directions differ.
+local function PseudoVisibilityChange(pseudoType, categoryId, count, slotsFreedThisPass)
+    local buttonExists = FindPseudoItemButton(pseudoType) ~= nil
+    local needsButton = LayoutEngine:PseudoNeedsButton(categoryId, count, buttonExists)
+    if needsButton and not buttonExists then
+        if slotsFreedThisPass > 0 then
+            ns:Debug("CategoryView DEFER:", pseudoType, "slots owed, ghosts hold the freed slots")
+            return "defer"
+        end
+        ns:Debug("CategoryView REFRESH:", pseudoType, "slots appeared without a removal")
+        return "refresh"
+    elseif not needsButton and buttonExists then
+        ns:Debug("CategoryView REFRESH:", pseudoType, "slots no longer needed")
+        return "refresh"
+    end
+    return nil
+end
+
 -- Delta layout tracking: Skip layout recalc if settings unchanged
 local lastLayoutSettings = nil  -- { columns, iconSize, spacing, slotCount, viewType }
 -- Capacity fingerprint (Utils:ContainerCapacitySig) of the bags this layout was built
@@ -927,18 +949,14 @@ function BagFrame:Refresh()
             if bagData.numSlots then
                 if bagID == Constants.REAGENT_BAG then
                     specialBags = specialBags or {}
-                    BagScanner:AddReagentBag(specialBags, bagData.numSlots, bagData.freeSlots)
+                    BagScanner:AddReagentSlotCounts(specialBags, bagData.numSlots, bagData.freeSlots)
                 else
                     totalSlots = totalSlots + bagData.numSlots
                     usedSlots = usedSlots + (bagData.numSlots - (bagData.freeSlots or 0))
                 end
             end
         end
-        if specialBags then
-            Footer:UpdateSlotInfo(usedSlots, totalSlots, totalSlots, totalSlots - usedSlots, specialBags)
-        else
-            Footer:UpdateSlotInfo(usedSlots, totalSlots)
-        end
+        Footer:UpdateSlotInfo(usedSlots, totalSlots, totalSlots, totalSlots - usedSlots, specialBags)
     else
         local regularTotal, regularFree, specialBags = BagScanner:GetDetailedSlotCounts()
         local totalSlots, freeSlots = BagScanner:GetTotalSlots()
@@ -2140,59 +2158,18 @@ function BagFrame:IncrementalUpdate(dirtyBags)
         --
         -- "Needs a button" also requires the category to be enabled (PseudoNeedsButton):
         -- a disabled category never gets one, and without that test every event would
-        -- read it as missing and rebuild.
-        local emptyButtonExists = FindPseudoItemButton("Empty") ~= nil
-        local emptyNeedsButton = LayoutEngine:PseudoNeedsButton("Empty", emptyCount, emptyButtonExists)
-
-        if not haveCounts then
-            -- needsFullRefresh already set; nothing to compare against
-        elseif emptyNeedsButton and not emptyButtonExists then
-            if slotsFreedThisPass > 0 then
-                ns:Debug("CategoryView DEFER: Empty category owed, ghosts hold the freed slots")
-                categoryLayoutStale = true
-            else
-                ns:Debug("CategoryView REFRESH: Empty category appeared without a removal")
+        -- read it as missing and rebuild. The Reagent pseudo button lives in the Empty
+        -- section, so it follows the Empty category's enabled state.
+        if haveCounts then
+            local emptyVerdict = PseudoVisibilityChange("Empty", "Empty", emptyCount, slotsFreedThisPass)
+            local quiverVerdict = PseudoVisibilityChange("Quiver", "Quiver", quiverEmptyCount, slotsFreedThisPass)
+            local reagentVerdict = PseudoVisibilityChange("Reagent", "Empty", reagentEmptyCount, slotsFreedThisPass)
+            if emptyVerdict == "refresh" or quiverVerdict == "refresh" or reagentVerdict == "refresh" then
                 needsFullRefresh = true
             end
-        elseif not emptyNeedsButton and emptyButtonExists then
-            ns:Debug("CategoryView REFRESH: Empty category no longer needed")
-            needsFullRefresh = true
-        end
-
-        local quiverButtonExists = FindPseudoItemButton("Quiver") ~= nil
-        local quiverNeedsButton = LayoutEngine:PseudoNeedsButton("Quiver", quiverEmptyCount, quiverButtonExists)
-        if not haveCounts then
-            -- needsFullRefresh already set
-        elseif quiverNeedsButton and not quiverButtonExists then
-            if slotsFreedThisPass > 0 then
-                ns:Debug("CategoryView DEFER: Quiver category owed, ghosts hold the freed slots")
+            if emptyVerdict == "defer" or quiverVerdict == "defer" or reagentVerdict == "defer" then
                 categoryLayoutStale = true
-            else
-                ns:Debug("CategoryView REFRESH: Quiver category appeared without a removal")
-                needsFullRefresh = true
             end
-        elseif not quiverNeedsButton and quiverButtonExists then
-            ns:Debug("CategoryView REFRESH: Quiver category no longer needed")
-            needsFullRefresh = true
-        end
-
-        -- The Reagent pseudo button lives in the Empty section, so it follows the
-        -- Empty category's enabled state, with the same appear/disappear split.
-        local reagentButtonExists = FindPseudoItemButton("Reagent") ~= nil
-        local reagentNeedsButton = LayoutEngine:PseudoNeedsButton("Empty", reagentEmptyCount, reagentButtonExists)
-        if not haveCounts then
-            -- needsFullRefresh already set
-        elseif reagentNeedsButton and not reagentButtonExists then
-            if slotsFreedThisPass > 0 then
-                ns:Debug("CategoryView DEFER: Reagent slots owed, ghosts hold the freed slots")
-                categoryLayoutStale = true
-            else
-                ns:Debug("CategoryView REFRESH: Reagent slots appeared without a removal")
-                needsFullRefresh = true
-            end
-        elseif not reagentNeedsButton and reagentButtonExists then
-            ns:Debug("CategoryView REFRESH: Reagent slots no longer needed")
-            needsFullRefresh = true
         end
 
         -- Detect items whose category has become Soul/Quiver since the last layout.
@@ -2228,7 +2205,12 @@ function BagFrame:IncrementalUpdate(dirtyBags)
             LayoutEngine:UpdatePseudoButton(FindPseudoItemButton("Empty"), emptyCount, firstEmptyBagID, firstEmptySlot)
             LayoutEngine:UpdatePseudoButton(FindPseudoItemButton("Soul"), soulEmptyCount, firstSoulBagID, firstSoulSlot)
             LayoutEngine:UpdatePseudoButton(FindPseudoItemButton("Quiver"), quiverEmptyCount, firstQuiverBagID, firstQuiverSlot)
-            LayoutEngine:UpdatePseudoButton(FindPseudoItemButton("Reagent"), reagentEmptyCount, firstReagentBagID, firstReagentSlot)
+            -- The live icon, read only while the button exists: a same-size reagent bag
+            -- swap keeps the layout, so the icon has to follow here
+            local reagentButton = FindPseudoItemButton("Reagent")
+            local reagentIcon = reagentButton and firstReagentBagID
+                and GetInventoryItemTexture("player", C_Container.ContainerIDToInventoryID(firstReagentBagID))
+            LayoutEngine:UpdatePseudoButton(reagentButton, reagentEmptyCount, firstReagentBagID, firstReagentSlot, reagentIcon)
         end
 
         -- totalCurrentItems is already an occupied-slot count, matching what
