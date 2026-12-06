@@ -75,7 +75,10 @@ the setting off, and `BagStacks:GetBulkTarget()` picks mail, trade or nothing.
 `UI/BagFrame/LayoutEngine.lua`: reagent bag free slots never count toward Empty,
 get their own Reagent pseudo item after Empty in the Empty section (with the
 reagent bag's icon, absent when the bag is full or missing, or the Empty
-category is off), and live and saved bags count the same.
+category is off), and live and saved bags count the same. Also loads the real
+`Data/BagScanner.lua`: the footer's regular count leaves the reagent bag out
+(found by its slot, whatever family the client reports) and lists it as its own
+localized tooltip entry.
 
 **Profile import** (`profile_import.lua`) — export → import round trip through
 the real `Core/ProfileManager.lua`, and that hostile import strings (a huge

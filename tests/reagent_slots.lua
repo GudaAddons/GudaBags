@@ -148,4 +148,32 @@ T.check("saved: Reagent count 5", reagentCount == 5)
 T.check("saved: Reagent first slot 2 with icon", firstReagent and firstReagent.bagID == REAGENT_BAG
     and firstReagent.slot == 2 and firstReagent.texture == REAGENT_ICON)
 
+-- Footer counts (Data/BagScanner.lua) ------------------------------------------
+-- The reagent bag is found by its slot, whatever family the client reports for it,
+-- and stays out of the regular count.
+local scans = {
+    [0] = {numSlots = 16, freeSlots = 4, slots = {}},
+    [1] = {numSlots = 10, freeSlots = 10, slots = {}},
+    [REAGENT_BAG] = {numSlots = 36, freeSlots = 30, slots = {}},
+}
+ns:RegisterModule("ItemScanner", {ScanContainer = function(_, bagID) return scans[bagID] end})
+ns:RegisterModule("Events", setmetatable({}, {__index = function() return function() end end}))
+C_Container.GetContainerNumFreeSlots = function() return 0, 0 end  -- family 0 for every bag
+ns.Constants.BAG_IDS = {0, 1, REAGENT_BAG}
+ns.Constants.KEYRING_BAG_ID = nil
+local realIsPlayerBagID = ns.Constants.IsPlayerBagID
+ns.Constants.IsPlayerBagID = function(bagID) return bagID == 0 or bagID == 1 or bagID == REAGENT_BAG end
+ns.L = setmetatable({BAG_NAME_REAGENT_BAG = "Reagent Bag"}, {__index = function(_, k) return k end})
+LoadFile("Data/BagScanner.lua")
+local BagScanner = ns:GetModule("BagScanner")
+BagScanner:ScanAllBags()
+local regularTotal, regularFree, specialBags = BagScanner:GetDetailedSlotCounts()
+T.check("footer: regular count leaves the reagent bag out (26 slots, 14 free)",
+    regularTotal == 26 and regularFree == 14)
+local reagent = specialBags.reagent
+T.check("footer: reagent bag has its own tooltip entry 6/36",
+    reagent and reagent.total == 36 and reagent.free == 30)
+T.check("footer: reagent entry carries the localized label", reagent and reagent.name == "Reagent Bag")
+ns.Constants.IsPlayerBagID = realIsPlayerBagID
+
 T.finish("reagent_slots: all checks passed")

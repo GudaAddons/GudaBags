@@ -257,9 +257,22 @@ function BagScanner:GetTotalSlots()
     return total, free
 end
 
+-- The reagent bag's footer tooltip entry. Shared with the saved-bags footer in
+-- BagFrame so both label and key it the same way.
+function BagScanner:AddReagentBag(specialBags, numSlots, freeSlots)
+    local entry = specialBags.reagent
+    if not entry then
+        entry = { total = 0, free = 0, name = ns.L["BAG_NAME_REAGENT_BAG"] }
+        specialBags.reagent = entry
+    end
+    entry.total = entry.total + (numSlots or 0)
+    entry.free = entry.free + (freeSlots or 0)
+end
+
 -- Get slot counts separated by bag type (regular vs special bags)
 -- Returns: regularTotal, regularFree, specialBags table
 -- specialBags format: { [bagType] = { total = N, free = N, name = "Bag Name" }, ... }
+-- The reagent bag is keyed "reagent", with its localized name.
 function BagScanner:GetDetailedSlotCounts()
     local regularTotal = 0
     local regularFree = 0
@@ -269,7 +282,12 @@ function BagScanner:GetDetailedSlotCounts()
     -- stops at 4, so Retail's reagent bag never reached the family check below and
     -- was missing from the footer's special-bag tooltip altogether.
     for bagID, bagData in pairs(cachedBags) do
-        if Constants.IsPlayerBagID(bagID) then
+        if Constants.IsPlayerBagID(bagID) and bagID == Constants.REAGENT_BAG then
+            -- The reagent bag is told apart by its slot, not its family: its slots only
+            -- take reagents, so it stays out of the regular count (matching category
+            -- view's Empty) and gets its own tooltip line.
+            self:AddReagentBag(specialBags, bagData.numSlots, bagData.freeSlots)
+        elseif Constants.IsPlayerBagID(bagID) then
             local numSlots = bagData.numSlots or 0
             local freeSlots = bagData.freeSlots or 0
 

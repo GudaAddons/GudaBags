@@ -122,7 +122,7 @@ function Footer:Init(parent)
             -- Show special bags
             for bagType, data in pairs(frame.specialBagsData) do
                 local used = data.total - data.free
-                GameTooltip:AddDoubleLine(bagType .. ":", string.format("%d/%d", used, data.total), 1, 0.82, 0, 0.8, 0.8, 0.8)
+                GameTooltip:AddDoubleLine((data.name or bagType) .. ":", string.format("%d/%d", used, data.total), 1, 0.82, 0, 0.8, 0.8, 0.8)
             end
 
             GameTooltip:Show()

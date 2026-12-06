@@ -918,15 +918,27 @@ function BagFrame:Refresh()
     -- Update slot info (show regular bags only, special bags in tooltip)
     ns:ProfileStart("Refresh.footer")
     if isViewingCached then
+        -- The reagent bag stays out of the count and gets its own tooltip line,
+        -- as on the live footer (BagScanner:GetDetailedSlotCounts)
         local totalSlots = 0
         local usedSlots = 0
-        for _, bagData in pairs(bags) do
+        local specialBags
+        for bagID, bagData in pairs(bags) do
             if bagData.numSlots then
-                totalSlots = totalSlots + bagData.numSlots
-                usedSlots = usedSlots + (bagData.numSlots - (bagData.freeSlots or 0))
+                if bagID == Constants.REAGENT_BAG then
+                    specialBags = specialBags or {}
+                    BagScanner:AddReagentBag(specialBags, bagData.numSlots, bagData.freeSlots)
+                else
+                    totalSlots = totalSlots + bagData.numSlots
+                    usedSlots = usedSlots + (bagData.numSlots - (bagData.freeSlots or 0))
+                end
             end
         end
-        Footer:UpdateSlotInfo(usedSlots, totalSlots)
+        if specialBags then
+            Footer:UpdateSlotInfo(usedSlots, totalSlots, totalSlots, totalSlots - usedSlots, specialBags)
+        else
+            Footer:UpdateSlotInfo(usedSlots, totalSlots)
+        end
     else
         local regularTotal, regularFree, specialBags = BagScanner:GetDetailedSlotCounts()
         local totalSlots, freeSlots = BagScanner:GetTotalSlots()
