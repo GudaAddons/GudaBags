@@ -3099,6 +3099,16 @@ function ItemButton:CanCoverRelayout(needed, held)
     return (free + (held or 0)) >= (needed or 0), free
 end
 
+-- Gray state of a button that nothing is dimming: pseudo items (Empty, Soul, Quiver,
+-- Reagent) are always gray, as SetItem draws them; real items are gray while locked.
+-- The Empty icon is gray by itself, so clearing its gray went unnoticed until the
+-- Reagent pseudo item wore the reagent bag's colored icon.
+local function RestingDesaturated(button)
+    local itemData = button.itemData
+    if not itemData then return false end
+    return itemData.isEmptySlots or itemData.locked or false
+end
+
 function ItemButton:HighlightBagSlots(bagID, owner)
     if not buttonPool then return end
     local bgAlpha = Database:GetSetting("bgAlpha") / 100
@@ -3110,7 +3120,7 @@ function ItemButton:HighlightBagSlots(bagID, owner)
         elseif button.itemData and button.itemData.bagID == bagID then
             button:SetAlpha(1.0)
             if button.searchGlow then button.searchGlow:Hide() end
-            SetItemButtonDesaturated(button, button.itemData.locked or false)
+            SetItemButtonDesaturated(button, RestingDesaturated(button))
             if button.slotBackground then
                 button.slotBackground:SetVertexColor(0.5, 0.5, 0.5, bgAlpha)
             end
@@ -3255,7 +3265,7 @@ function ItemButton:SetSearchState(button, isMatch)
     if isMatch then
         -- Matching item: full visibility + Blizzard proc glow (WA "Proc Glow" equiv.)
         button:SetAlpha(1)
-        SetItemButtonDesaturated(button, button.itemData and button.itemData.locked or false)
+        SetItemButtonDesaturated(button, RestingDesaturated(button))
         EnsureSearchGlow(button)
         StartSearchGlow(button)
     else
@@ -3276,7 +3286,7 @@ function ItemButton:ClearSearchState(button)
     end
     button.searchDimmed = false
     button:SetAlpha(1)
-    SetItemButtonDesaturated(button, button.itemData and button.itemData.locked or false)
+    SetItemButtonDesaturated(button, RestingDesaturated(button))
     if button.searchGlow then
         StopSearchGlow(button)
     end
