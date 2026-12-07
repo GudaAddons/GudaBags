@@ -197,12 +197,29 @@ local scanUsable, scanQuestItem, scanQuestStarter
 local scanSpecial, scanDuration, scanOpenable
 local scanIsRecipe, scanPastRecipe, scanQuestIgnored, scanNeedSpecial
 -- Diagnostic sink, set only by ItemScanner:ExplainUsability. Receives every
--- line that decides usability, so the debug output and the verdict can't drift.
+-- red line with what the scan made of it, so the debug output and the verdict
+-- can't drift.
 local scanReport
 
-local function IsRestrictionLine(text, r, g, b)
-    if not text or not IsRedColor(r, g, b) then return false end
-    return not durabilityPattern or not text:find(durabilityPattern)
+local function CheckRedText(i, text, r, g, b)
+    if not text or not r or not g or not b then return end
+    if not IsRedColor(r, g, b) then
+        -- Diagnostic only: a reddish line in a color other than Blizzard's
+        -- (typically another addon's) is shown as ignored, so a report can tell
+        -- it apart from a real restriction.
+        if scanReport and r > 0.8 and g < 0.4 and b < 0.4 then
+            scanReport("other", i, text, r, g, b)
+        end
+        return
+    end
+    if durabilityPattern and text:find(durabilityPattern) then
+        if scanReport then scanReport("durability", i, text, r, g, b) end
+    elseif scanPastRecipe then
+        if scanReport then scanReport("crafted", i, text, r, g, b) end
+    else
+        scanUsable = false
+        if scanReport then scanReport("red", i, text, r, g, b) end
+    end
 end
 
 -- One tooltip line, from either source. Returns true when the tooltip is
@@ -217,18 +234,16 @@ local function VisitLine(i, text, r, g, b, rightText, rr, rg, rb, lineType)
         if scanReport then scanReport("cutoff", i, text) end
     end
 
-    if not scanPastRecipe then
-        if IsRestrictionLine(text, r, g, b) then
-            scanUsable = false
-            if scanReport then scanReport("red", i, text, r, g, b) end
-        end
-        if IsRestrictionLine(rightText, rr, rg, rb) then
-            scanUsable = false
-            if scanReport then scanReport("red", i, rightText, rr, rg, rb) end
-        end
-    end
+    -- Below a recipe's cutoff every line describes the crafted item, not the
+    -- recipe: its duration, "<Right Click to Open>" or quest text must not
+    -- flag the recipe either. Only the diagnostic keeps reading, to list the
+    -- red lines it ignored.
+    if scanPastRecipe and not scanReport then return false end
 
-    if not text then return false end
+    CheckRedText(i, text, r, g, b)
+    CheckRedText(i, rightText, rr, rg, rb)
+
+    if scanPastRecipe or not text then return false end
 
     -- Openable loot container (chest/cache/box/lockbox): Blizzard adds
     -- the localized ITEM_OPENABLE line ("<Right Click to Open>"). This
@@ -450,7 +465,12 @@ function ItemScanner:ExplainUsability(bagID, slot)
         if kind == "cutoff" then
             ns:Print(string.format("  line %d: recipe section ends, crafted-item lines ignored", i))
         else
-            ns:Print(string.format("  line %d: red \"%s\" (%.3f, %.3f, %.3f)", i, tostring(text), r, g, b))
+            local verdict = (kind == "red" and "COUNTS")
+                or (kind == "durability" and "skipped, durability")
+                or (kind == "other" and "skipped, not Blizzard red")
+                or "skipped, crafted item"
+            ns:Print(string.format("  line %d: red \"%s\" (%.3f, %.3f, %.3f) %s",
+                i, tostring(text), r, g, b, verdict))
         end
     end
     local ok, source = pcall(WalkTooltipLines, bagID, slot)
