@@ -144,11 +144,15 @@ local C_TooltipInfo_GetBagItem = C_TooltipInfo and C_TooltipInfo.GetBagItem
 local LINE_TYPE = Enum and Enum.TooltipDataLineType
 local LINE_BLANK = LINE_TYPE and LINE_TYPE.Blank
 local LINE_NESTED = LINE_TYPE and LINE_TYPE.NestedBlock
+local LINE_LEARN = LINE_TYPE and LINE_TYPE.ItemSpellTriggerLearn
 
 -- A recipe's tooltip carries a full copy of the item it teaches, after a blank
 -- line (or a nested block in raw data). That copy's own "Requires" lines are red
 -- whenever the crafted item is beyond the character, though the recipe itself
--- is learnable. Usability is read only above this line.
+-- is learnable, so they are skipped. In a rendered tooltip the copy runs to the
+-- end. Raw data (Forever) puts the recipe's own lines after it, starting with
+-- its "Use: Teaches you how to craft ..." line (ItemSpellTriggerLearn), and
+-- the recipe's "Requires <profession>" follows: reading resumes there.
 local function IsSectionBreak(text, lineType)
     if lineType ~= nil and (lineType == LINE_BLANK or lineType == LINE_NESTED) then
         return true
@@ -195,7 +199,7 @@ local combatRedDeferred = false
 -- module-level slots replace a state table per item (no allocation).
 local scanUsable, scanQuestItem, scanQuestStarter
 local scanSpecial, scanDuration, scanOpenable
-local scanIsRecipe, scanPastRecipe, scanQuestIgnored, scanNeedSpecial
+local scanIsRecipe, scanPastRecipe, scanCraftedDone, scanQuestIgnored, scanNeedSpecial
 -- Diagnostic sink, set only by ItemScanner:ExplainUsability. Receives every
 -- red line with what the scan made of it, so the debug output and the verdict
 -- can't drift.
@@ -229,9 +233,17 @@ local function VisitLine(i, text, r, g, b, rightText, rr, rg, rb, lineType)
         return true
     end
 
-    if scanIsRecipe and not scanPastRecipe and i > 1 and IsSectionBreak(text, lineType) then
-        scanPastRecipe = true
-        if scanReport then scanReport("cutoff", i, text) end
+    if scanIsRecipe then
+        if scanPastRecipe then
+            if lineType ~= nil and lineType == LINE_LEARN then
+                scanPastRecipe = false
+                scanCraftedDone = true
+                if scanReport then scanReport("resume", i, text) end
+            end
+        elseif not scanCraftedDone and i > 1 and IsSectionBreak(text, lineType) then
+            scanPastRecipe = true
+            if scanReport then scanReport("cutoff", i, text) end
+        end
     end
 
     -- Below a recipe's cutoff every line describes the crafted item, not the
@@ -345,6 +357,7 @@ local function ResetScanState(classID, itemID, itemQuality)
     scanDuration = false
     scanOpenable = false
     scanPastRecipe = false
+    scanCraftedDone = false
     scanIsRecipe = classID == ITEM_CLASS.RECIPE
     -- Only gray (0) and white (1) items need the special-properties check;
     -- they are the only ones where junk detection matters.
@@ -464,6 +477,8 @@ function ItemScanner:ExplainUsability(bagID, slot)
     scanReport = function(kind, i, text, r, g, b)
         if kind == "cutoff" then
             ns:Print(string.format("  line %d: recipe section ends, crafted-item lines ignored", i))
+        elseif kind == "resume" then
+            ns:Print(string.format("  line %d: recipe section resumes", i))
         else
             local verdict = (kind == "red" and "COUNTS")
                 or (kind == "durability" and "skipped, durability")
