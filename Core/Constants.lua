@@ -865,7 +865,6 @@ Constants.VALUABLE_EQUIP_SLOTS = {
 -- Color Thresholds (for tooltip text analysis)
 -------------------------------------------------
 Constants.COLOR_THRESHOLDS = {
-    RED = { min_r = 0.85, max_g = 0.3, max_b = 0.3 },
     GREEN = { max_r = 0.2, min_g = 0.9, max_b = 0.2 },
     YELLOW = { min_r = 0.9, min_g = 0.7, max_b = 0.2 },
 }

@@ -120,18 +120,57 @@ function ItemScanner:ClearTooltipCache()
     tooltipCache = {}
 end
 
+-- Only Blizzard's own restriction red counts. A loose "reddish" test also
+-- caught colors other addons pick for their own lines (gear scores, ratings),
+-- which say nothing about whether this character can use the item.
+local RED_R, RED_G, RED_B = 1, 0.125, 0.125
+if RED_FONT_COLOR and RED_FONT_COLOR.r then
+    RED_R, RED_G, RED_B = RED_FONT_COLOR.r, RED_FONT_COLOR.g, RED_FONT_COLOR.b
+end
+local RED_TOLERANCE = 0.05
+local math_abs = math.abs
+
 local function IsRedColor(r, g, b)
     if not r or not g or not b then return false end
-    if RED_FONT_COLOR then
-        local dr = math.abs(r - RED_FONT_COLOR.r)
-        local dg = math.abs(g - RED_FONT_COLOR.g)
-        local db = math.abs(b - RED_FONT_COLOR.b)
-        if dr < 0.1 and dg < 0.1 and db < 0.1 then
-            return true
-        end
+    return math_abs(r - RED_R) < RED_TOLERANCE
+        and math_abs(g - RED_G) < RED_TOLERANCE
+        and math_abs(b - RED_B) < RED_TOLERANCE
+end
+
+-- Raw tooltip data (Retail, Forever). Unlike a rendered tooltip it never holds
+-- lines other addons append through tooltip post-calls. Clients without it
+-- (Classic Era, TBC, MoP) fall back to the private scanning tooltip.
+local C_TooltipInfo_GetBagItem = C_TooltipInfo and C_TooltipInfo.GetBagItem
+local LINE_TYPE = Enum and Enum.TooltipDataLineType
+local LINE_BLANK = LINE_TYPE and LINE_TYPE.Blank
+local LINE_NESTED = LINE_TYPE and LINE_TYPE.NestedBlock
+
+-- A recipe's tooltip carries a full copy of the item it teaches, after a blank
+-- line (or a nested block in raw data). That copy's own "Requires" lines are red
+-- whenever the crafted item is beyond the character, though the recipe itself
+-- is learnable. Usability is read only above this line.
+local function IsSectionBreak(text, lineType)
+    if lineType ~= nil and (lineType == LINE_BLANK or lineType == LINE_NESTED) then
+        return true
     end
-    local threshold = Constants.COLOR_THRESHOLDS.RED
-    return r > threshold.min_r and g < threshold.max_g and b < threshold.max_b
+    return not text or text:find("%S") == nil
+end
+
+-- Resolved once per line index instead of concatenating the global name per
+-- line per item.
+local leftLines, rightLines = {}, {}
+local function GetScanLine(i)
+    local left = leftLines[i]
+    if not left then
+        left = _G["GudaBagsScanningTooltipTextLeft" .. i]
+        leftLines[i] = left
+    end
+    local right = rightLines[i]
+    if not right then
+        right = _G["GudaBagsScanningTooltipTextRight" .. i]
+        rightLines[i] = right
+    end
+    return left, right
 end
 
 -- Check for green color (special effects text)
@@ -151,6 +190,152 @@ end
 -- Set when an in-combat scan saw red text it did not trust (see below). The
 -- PLAYER_REGEN_ENABLED handler re-resolves usability once combat ends.
 local combatRedDeferred = false
+
+-- Per-scan state. A scan runs synchronously from start to finish, so these
+-- module-level slots replace a state table per item (no allocation).
+local scanUsable, scanQuestItem, scanQuestStarter
+local scanSpecial, scanDuration, scanOpenable
+local scanIsRecipe, scanPastRecipe, scanQuestIgnored, scanNeedSpecial
+-- Diagnostic sink, set only by ItemScanner:ExplainUsability. Receives every
+-- line that decides usability, so the debug output and the verdict can't drift.
+local scanReport
+
+local function IsRestrictionLine(text, r, g, b)
+    if not text or not IsRedColor(r, g, b) then return false end
+    return not durabilityPattern or not text:find(durabilityPattern)
+end
+
+-- One tooltip line, from either source. Returns true when the tooltip is
+-- still loading and the scan must stop without a verdict.
+local function VisitLine(i, text, r, g, b, rightText, rr, rg, rb, lineType)
+    if text and text == RETRIEVING_ITEM_INFO then
+        return true
+    end
+
+    if scanIsRecipe and not scanPastRecipe and i > 1 and IsSectionBreak(text, lineType) then
+        scanPastRecipe = true
+        if scanReport then scanReport("cutoff", i, text) end
+    end
+
+    if not scanPastRecipe then
+        if IsRestrictionLine(text, r, g, b) then
+            scanUsable = false
+            if scanReport then scanReport("red", i, text, r, g, b) end
+        end
+        if IsRestrictionLine(rightText, rr, rg, rb) then
+            scanUsable = false
+            if scanReport then scanReport("red", i, rightText, rr, rg, rb) end
+        end
+    end
+
+    if not text then return false end
+
+    -- Openable loot container (chest/cache/box/lockbox): Blizzard adds
+    -- the localized ITEM_OPENABLE line ("<Right Click to Open>"). This
+    -- excludes equippable bags, which never show it.
+    if not scanOpenable and ITEM_OPENABLE and text == ITEM_OPENABLE then
+        scanOpenable = true
+    end
+
+    -- Check for quest item indicators (respect ignore list)
+    if not scanQuestIgnored then
+        if text == ITEM_BIND_QUEST or text:find("Quest Item") then
+            scanQuestItem = true
+        end
+        if text == ITEM_STARTS_QUEST or text:find("This Item Begins a Quest") then
+            scanQuestStarter = true
+            scanQuestItem = true
+        end
+    end
+
+    -- Check for item duration (e.g. "Duration: 1 hour")
+    if not scanDuration and StartsWithLabel(text, TT_DURATION, "Duration:") then
+        scanDuration = true
+    end
+
+    -- Check for special properties only for gray/white items (junk detection)
+    if scanNeedSpecial and not scanSpecial then
+        local textLower = text:lower()
+        -- Use: or Equip: effects
+        if HasLabel(textLower, TT_USE, "use:")
+            or HasLabel(textLower, TT_EQUIP, "equip:") then
+            scanSpecial = true
+        -- Unique items
+        elseif StartsWithLabel(textLower, TT_UNIQUE, "unique")
+            or HasLabel(textLower, TT_UNIQUE_EQUIPPED, "unique-equipped") then
+            scanSpecial = true
+        -- Green text (special effects)
+        elseif IsGreenColor(r, g, b) then
+            scanSpecial = true
+        -- Yellow/gold text (flavor text) - skip first line (item name)
+        -- Also skip common non-special yellow text like "Crafting Reagent"
+        elseif i > 1 and IsYellowColor(r, g, b) then
+            -- Exclude common crafting/trade labels that aren't special
+            if not HasLabel(textLower, TT_CRAFTING_REAGENT, "crafting reagent")
+                and not HasLabel(textLower, TT_SELL_PRICE, "sell price") then
+                scanSpecial = true
+            end
+        end
+    end
+    return false
+end
+
+-- Feeds every line of the slot's tooltip to VisitLine. Returns "loading" when
+-- the tooltip was incomplete, otherwise the source used ("data" / "tooltip").
+local function WalkTooltipLines(bagID, slot)
+    if C_TooltipInfo_GetBagItem then
+        local data = C_TooltipInfo_GetBagItem(bagID, slot)
+        local lines = data and data.lines
+        if lines then
+            for i = 1, #lines do
+                local line = lines[i]
+                local lc, rc = line.leftColor, line.rightColor
+                if VisitLine(i, line.leftText, lc and lc.r, lc and lc.g, lc and lc.b,
+                        line.rightText, rc and rc.r, rc and rc.g, rc and rc.b, line.type) then
+                    return "loading"
+                end
+            end
+            return "data"
+        end
+    end
+
+    scanningTooltip:SetOwner(WorldFrame, "ANCHOR_NONE")
+    scanningTooltip:ClearLines()
+    scanningTooltip:SetBagItem(bagID, slot)
+
+    local numLines = scanningTooltip:NumLines() or 0
+    for i = 1, numLines do
+        local left, right = GetScanLine(i)
+        local text, r, g, b, rightText, rr, rg, rb
+        if left and left:IsShown() then
+            text = left:GetText()
+            r, g, b = left:GetTextColor()
+        end
+        if right and right:IsShown() then
+            rightText = right:GetText()
+            rr, rg, rb = right:GetTextColor()
+        end
+        if VisitLine(i, text, r, g, b, rightText, rr, rg, rb, nil) then
+            return "loading"
+        end
+    end
+    return "tooltip"
+end
+
+local function ResetScanState(classID, itemID, itemQuality)
+    scanUsable = true
+    scanQuestItem = false
+    scanQuestStarter = false
+    scanSpecial = false
+    scanDuration = false
+    scanOpenable = false
+    scanPastRecipe = false
+    scanIsRecipe = classID == ITEM_CLASS.RECIPE
+    -- Only gray (0) and white (1) items need the special-properties check;
+    -- they are the only ones where junk detection matters.
+    scanNeedSpecial = itemQuality and (itemQuality == 0 or itemQuality == 1)
+    scanQuestIgnored = itemID and Constants.QUEST_INDICATOR_IGNORE and Constants.QUEST_INDICATOR_IGNORE[itemID]
+end
 
 -- Scan tooltip once and extract all needed information
 -- itemQuality: pass quality to skip hasSpecialProperties check for non-junk items
@@ -184,33 +369,20 @@ local function ScanTooltipForItem(bagID, slot, classID, itemID, itemLink, itemQu
         return true, false, false, false, false, false
     end
 
-    local isUsable = true
-    local isQuestItem = false
-    local isQuestStarter = false
-    local hasSpecialProperties = false
-    local hasDuration = false
-    local isOpenable = false
-
-    -- Only check special properties for gray (0) or white (1) quality items
-    -- These are the only ones where junk detection matters
-    local needSpecialPropertiesCheck = itemQuality and (itemQuality == 0 or itemQuality == 1)
-
-
-    -- Check if item is in the quest indicator ignore list
-    local isQuestIgnored = itemID and Constants.QUEST_INDICATOR_IGNORE and Constants.QUEST_INDICATOR_IGNORE[itemID]
+    ResetScanState(classID, itemID, itemQuality)
 
     -- Check if item is a custom quest item (force show in quest bar)
     local isCustomQuestItem = itemID and Constants.CUSTOM_QUEST_ITEMS and Constants.CUSTOM_QUEST_ITEMS[itemID]
     if isCustomQuestItem then
-        isQuestItem = true
+        scanQuestItem = true
     end
 
     -- Mark items of the Quest item class as quest items (respect ignore list).
     -- Only flag poor/common quality items — green+ quality Quest-class items
     -- are typically glyphs, enchants, or other non-quest items misclassified by WoW.
     -- Uses classID rather than the localized itemType string.
-    if not isQuestIgnored and classID == ITEM_CLASS.QUEST and (not itemQuality or itemQuality < 2) then
-        isQuestItem = true
+    if not scanQuestIgnored and classID == ITEM_CLASS.QUEST and (not itemQuality or itemQuality < 2) then
+        scanQuestItem = true
     end
 
     -- A/B suspect toggle: skip the (potentially expensive) tooltip render+parse
@@ -218,103 +390,22 @@ local function ScanTooltipForItem(bagID, slot, classID, itemID, itemLink, itemQu
     -- (quest-type/custom-quest detection above still applies); result is NOT cached
     -- so re-enabling restores full detection on the next scan.
     if ns.suspectDisabled and ns.suspectDisabled.tooltipscan then
-        return isUsable, isQuestItem, isQuestStarter, hasSpecialProperties, hasDuration, isOpenable
+        return true, scanQuestItem, false, false, false, false
     end
 
     ns:ProfileBump("tooltip.miss")
     ns:ProfileStart("tooltip.scan")
 
-    -- Single tooltip scan for all checks
-    scanningTooltip:SetOwner(WorldFrame, "ANCHOR_NONE")
-    scanningTooltip:ClearLines()
-    scanningTooltip:SetBagItem(bagID, slot)
-
-    local numLines = scanningTooltip:NumLines()
-    if numLines and numLines > 0 then
-        for i = 1, numLines do
-            local leftText = _G["GudaBagsScanningTooltipTextLeft" .. i]
-            if leftText and leftText:IsShown() then
-                local text = leftText:GetText()
-                local r, g, b = leftText:GetTextColor()
-
-                -- The slot rendered Blizzard's loading placeholder: the tooltip
-                -- is incomplete, so any red text is noise. Bail without caching
-                -- (isUsable stays true) — a later scan re-resolves once loaded.
-                if text and text == RETRIEVING_ITEM_INFO then
-                    return true, isQuestItem, isQuestStarter, false, false, false
-                end
-
-                if text then
-                    -- Openable loot container (chest/cache/box/lockbox): Blizzard adds
-                    -- the localized ITEM_OPENABLE line ("<Right Click to Open>"). This
-                    -- excludes equippable bags, which never show it.
-                    if not isOpenable and ITEM_OPENABLE and text == ITEM_OPENABLE then
-                        isOpenable = true
-                    end
-
-                    -- Check for red text (unusable) - skip durability lines
-                    if IsRedColor(r, g, b) then
-                        if not durabilityPattern or not string.find(text, durabilityPattern) then
-                            isUsable = false
-                        end
-                    end
-
-                    -- Check for quest item indicators (respect ignore list)
-                    if not isQuestIgnored then
-                        if text == ITEM_BIND_QUEST or text:find("Quest Item") then
-                            isQuestItem = true
-                        end
-                        if text == ITEM_STARTS_QUEST or text:find("This Item Begins a Quest") then
-                            isQuestStarter = true
-                            isQuestItem = true
-                        end
-                    end
-
-                    -- Check for item duration (e.g. "Duration: 1 hour")
-                    if not hasDuration and StartsWithLabel(text, TT_DURATION, "Duration:") then
-                        hasDuration = true
-                    end
-
-                    -- Check for special properties only for gray/white items (junk detection)
-                    if needSpecialPropertiesCheck and not hasSpecialProperties then
-                        local textLower = text:lower()
-                        -- Use: or Equip: effects
-                        if HasLabel(textLower, TT_USE, "use:")
-                            or HasLabel(textLower, TT_EQUIP, "equip:") then
-                            hasSpecialProperties = true
-                        -- Unique items
-                        elseif StartsWithLabel(textLower, TT_UNIQUE, "unique")
-                            or HasLabel(textLower, TT_UNIQUE_EQUIPPED, "unique-equipped") then
-                            hasSpecialProperties = true
-                        -- Green text (special effects)
-                        elseif IsGreenColor(r, g, b) then
-                            hasSpecialProperties = true
-                        -- Yellow/gold text (flavor text) - skip first line (item name)
-                        -- Also skip common non-special yellow text like "Crafting Reagent"
-                        elseif i > 1 and IsYellowColor(r, g, b) then
-                            -- Exclude common crafting/trade labels that aren't special
-                            if not HasLabel(textLower, TT_CRAFTING_REAGENT, "crafting reagent")
-                                and not HasLabel(textLower, TT_SELL_PRICE, "sell price") then
-                                hasSpecialProperties = true
-                            end
-                        end
-                    end
-                end
-            end
-
-            -- Also check right text for red color (unusable stats)
-            local rightText = _G["GudaBagsScanningTooltipTextRight" .. i]
-            if rightText and rightText:IsShown() then
-                local text = rightText:GetText()
-                local r, g, b = rightText:GetTextColor()
-                if text and IsRedColor(r, g, b) then
-                    if not durabilityPattern or not string.find(text, durabilityPattern) then
-                        isUsable = false
-                    end
-                end
-            end
-        end
+    -- The slot rendered Blizzard's loading placeholder: the tooltip is
+    -- incomplete, so any red text is noise. Bail without caching (usable) —
+    -- a later scan re-resolves once loaded.
+    if WalkTooltipLines(bagID, slot) == "loading" then
+        ns:ProfileStop("tooltip.scan")
+        return true, scanQuestItem, scanQuestStarter, false, false, false
     end
+
+    local isUsable, isQuestItem, isQuestStarter = scanUsable, scanQuestItem, scanQuestStarter
+    local hasSpecialProperties, hasDuration, isOpenable = scanSpecial, scanDuration, scanOpenable
 
     -- WoW: Forever adds a red "can't change equipment in combat" line to gear
     -- while in combat. Its text is localized and has no known global, so in
@@ -339,6 +430,41 @@ local function ScanTooltipForItem(bagID, slot, classID, itemID, itemLink, itemQu
     })
 
     return isUsable, isQuestItem, isQuestStarter, hasSpecialProperties, hasDuration, isOpenable
+end
+
+-- Diagnostic for "why is this item marked unusable": re-reads the slot through
+-- the same walker as the real scan (cache bypassed, nothing stored) and prints
+-- each line that decided the verdict. Raw output for a bug report, not UI text.
+function ItemScanner:ExplainUsability(bagID, slot)
+    local itemLink = C_Container.GetContainerItemLink(bagID, slot)
+    if not itemLink then
+        ns:Print(string.format("unusable: bag %s slot %s is empty", tostring(bagID), tostring(slot)))
+        return
+    end
+    local getInstant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+    local itemID, _, _, _, _, classID = getInstant(itemLink)
+    ns:Print(string.format("unusable: %s  bag %d slot %d  class %s", itemLink, bagID, slot, tostring(classID)))
+
+    ResetScanState(classID, itemID, nil)
+    scanReport = function(kind, i, text, r, g, b)
+        if kind == "cutoff" then
+            ns:Print(string.format("  line %d: recipe section ends, crafted-item lines ignored", i))
+        else
+            ns:Print(string.format("  line %d: red \"%s\" (%.3f, %.3f, %.3f)", i, tostring(text), r, g, b))
+        end
+    end
+    local ok, source = pcall(WalkTooltipLines, bagID, slot)
+    scanReport = nil
+    if not ok then
+        ns:Print("  scan failed: " .. tostring(source))
+        return
+    end
+
+    local cached = GetCachedTooltipResult(GetCacheKey(itemLink, itemID))
+    ns:Print(string.format("  source %s, verdict %s, cached %s%s", source,
+        source == "loading" and "deferred (still loading)" or (scanUsable and "usable" or "UNUSABLE"),
+        cached and (cached.isUsable and "usable" or "UNUSABLE") or "none",
+        InCombatLockdown() and " (in combat: red lines are not trusted)" or ""))
 end
 
 -- Get crafting quality tier (1-5) for Retail profession items, or nil.

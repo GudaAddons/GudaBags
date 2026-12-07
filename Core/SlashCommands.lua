@@ -503,6 +503,21 @@ commandHandlers["cdcheck"] = function()
     end
 end
 
+-- Diagnostic: which tooltip lines make the hovered item "unusable" (red tint).
+-- Hover a live bag/bank slot, then type it.
+commandHandlers["unusable"] = function()
+    local focus = (GetMouseFoci and GetMouseFoci()[1]) or (GetMouseFocus and GetMouseFocus())
+    local itemData = focus and (focus.itemData or (focus.GetParent and focus:GetParent() and focus:GetParent().itemData))
+    if not itemData or itemData.bagID == nil or not itemData.slot then
+        ns:Print("unusable: hover an item slot first")
+        return
+    end
+    local ItemScanner = ns:GetModule("ItemScanner")
+    if ItemScanner and ItemScanner.ExplainUsability then
+        ItemScanner:ExplainUsability(itemData.bagID, itemData.slot)
+    end
+end
+
 -- Diagnostic: every visible texture on the item button under the mouse, with its
 -- key, draw layer and atlas/file. Finds template art (e.g. a Retail slot
 -- background) that our code doesn't know by name. Hover a slot, then type it.
@@ -776,6 +791,7 @@ commandHandlers["help"] = function()
     ns:Print("  /guda status - Show expansion/feature detection")
     ns:Print("  /guda apicheck - Report which client APIs this flavor provides")
     ns:Print("  /guda slotinfo - List visible textures on the hovered item slot")
+    ns:Print("  /guda unusable - Show which tooltip lines mark the hovered item unusable")
     ns:Print("  /guda profile - Toggle performance profiler")
     ns:Print("  /guda profiledump - Print profiler timings")
     ns:Print("  /guda pool - Show item button pool usage by owner")
