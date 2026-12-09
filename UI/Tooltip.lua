@@ -108,6 +108,9 @@ local function AddInventorySection(tooltip, itemID, skipReadyCheck)
     local labelMail = L["TOOLTIP_MAIL_LOWER"] or "Mail"
     local labelEquipped = L["TOOLTIP_EQUIPPED"] or "Equipped"
 
+    -- A character holding the item in more than one place (bags + bank, …)
+    -- shows only the parts, so the sum needs the Total line too.
+    local splitLocations = false
     for _, charInfo in ipairs(characterCounts) do
         local classColor = RAID_CLASS_COLORS[charInfo.class]
         local r, g, b = 0.7, 0.7, 0.7
@@ -136,6 +139,7 @@ local function AddInventorySection(tooltip, itemID, skipReadyCheck)
             table.insert(countParts, cyan .. labelEquipped .. ": " .. white .. charInfo.equippedCount .. "|r")
         end
         local countStr = table.concat(countParts, white .. ", ")
+        if #countParts > 1 then splitLocations = true end
 
         tooltip:AddDoubleLine(displayName, countStr, r, g, b, 1, 1, 1)
     end
@@ -154,7 +158,7 @@ local function AddInventorySection(tooltip, itemID, skipReadyCheck)
         end
     end
 
-    if #characterCounts > 1 or warbandCount > 0 or guildBankLines > 0 then
+    if #characterCounts > 1 or splitLocations or warbandCount > 0 or guildBankLines > 0 then
         tooltip:AddDoubleLine(L["TOOLTIP_TOTAL"], totalCount, 0.8, 0.8, 0.8, 1, 0.82, 0)
     end
 
