@@ -1873,6 +1873,15 @@ function BagFrame:IsViewingCached()
     return viewingCharacter ~= nil
 end
 
+-- A rescan can flip an item's usable verdict while it never leaves its slot
+-- (fresh scan after reopen, skill-up), so an unchanged itemID is not enough to
+-- skip the repaint: the red overlay would keep the old verdict until the item moves.
+local function UsabilityChanged(button, newItemData)
+    local shown = button.itemData
+    return newItemData ~= nil and shown ~= nil and shown.itemID ~= nil
+        and shown.isUsable ~= newItemData.isUsable
+end
+
 -- Incremental update: only update changed slots without full layout recalculation
 -- dirtyBags: optional table of {bagID = true} for bags that changed
 function BagFrame:IncrementalUpdate(dirtyBags)
@@ -2371,7 +2380,8 @@ function BagFrame:IncrementalUpdate(dirtyBags)
                 local wasIncomplete = button.itemData
                     and (button.itemData.dataPending or button.itemData.texture == nil)
 
-                if oldItemID == newItemID and not linkChanged and not wasIncomplete then
+                if oldItemID == newItemID and not linkChanged and not wasIncomplete
+                    and not UsabilityChanged(button, newItemData) then
                     -- Same item - just check count. CountForSlot, not
                     -- newItemData.count: grouped, the cached value is the whole
                     -- group's total and one slot's count would never match it.
@@ -2526,7 +2536,8 @@ function BagFrame:IncrementalUpdate(dirtyBags)
                 local wasIncomplete = newItemData and button.itemData
                     and (button.itemData.dataPending or button.itemData.texture == nil)
 
-                if oldItemID ~= newItemID or linkChanged or wasIncomplete then
+                if oldItemID ~= newItemID or linkChanged or wasIncomplete
+                    or UsabilityChanged(button, newItemData) then
                     if newItemData then
                         ItemButton:SetItem(button, newItemData, iconSize, false)
                         cachedItemData[slotKey] = newItemID
@@ -2582,7 +2593,8 @@ function BagFrame:IncrementalUpdate(dirtyBags)
                     local wasIncomplete = newItemData and button.itemData
                         and (button.itemData.dataPending or button.itemData.texture == nil)
 
-                    if oldItemID ~= newItemID or linkChanged or wasIncomplete then
+                    if oldItemID ~= newItemID or linkChanged or wasIncomplete
+                        or UsabilityChanged(button, newItemData) then
                         -- Item actually changed - update button
                         if newItemData then
                             ItemButton:SetItem(button, newItemData, iconSize, false)
