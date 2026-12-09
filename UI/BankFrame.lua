@@ -3093,15 +3093,6 @@ function BankFrame:IsViewingCached()
     return viewingCharacter ~= nil or not BankScanner:IsBankOpen()
 end
 
--- Every bank open rebuilds the slot records, which can flip an item's usable
--- verdict while it never leaves its slot. An unchanged itemID is not enough to
--- skip the repaint: the red overlay would keep the old verdict until the item moves.
-local function UsabilityChanged(button, newItemData)
-    local shown = button.itemData
-    return newItemData ~= nil and shown ~= nil and shown.itemID ~= nil
-        and shown.isUsable ~= newItemData.isUsable
-end
-
 -- Incremental update: only update changed slots without full layout recalculation
 -- dirtyBags: optional table of {bagID = true} for bags that changed
 function BankFrame:IncrementalUpdate(dirtyBags)
@@ -3231,7 +3222,7 @@ function BankFrame:IncrementalUpdate(dirtyBags)
                 local newItemID = newItemData and newItemData.itemID or nil
                 local oldCategory = cachedItemCategory[slotKey]
 
-                if oldItemID ~= newItemID or UsabilityChanged(button, newItemData) then
+                if oldItemID ~= newItemID then
                     if not newItemData then
                         -- Slot became empty - show empty texture but keep position (no layout refresh)
                         ns:Debug("Bank CategoryView GHOST: empty slot at", slotKey, "oldID=", oldItemID)
@@ -3260,6 +3251,12 @@ function BankFrame:IncrementalUpdate(dirtyBags)
 
                         itemUpdates[slotKey] = {button = button, itemData = newItemData, category = newCategory}
                     end
+                elseif ItemButton:UsabilityChanged(button, newItemData) then
+                    -- Same item, only its usable verdict flipped: repaint in place.
+                    -- Categories never read isUsable, so it keeps its section, and
+                    -- re-categorizing would compare a merged group's section id
+                    -- against a plain category name and rebuild the layout.
+                    itemUpdates[slotKey] = {button = button, itemData = newItemData, category = oldCategory}
                 elseif newItemData then
                     local oldCount = cachedItemCount[slotKey]
                     if oldCount ~= newItemData.count then
@@ -3384,7 +3381,7 @@ function BankFrame:IncrementalUpdate(dirtyBags)
                 local oldItemID = cachedItemData[slotKey]
                 local newItemID = newItemData and newItemData.itemID or nil
 
-                if oldItemID ~= newItemID or UsabilityChanged(button, newItemData) then
+                if oldItemID ~= newItemID or ItemButton:UsabilityChanged(button, newItemData) then
                     if newItemData then
                         ItemButton:SetItem(button, newItemData, iconSize, isReadOnly)
                         cachedItemData[slotKey] = newItemID
@@ -3430,7 +3427,7 @@ function BankFrame:IncrementalUpdate(dirtyBags)
                     local oldItemID = cachedItemData[slotKey]
                     local newItemID = newItemData and newItemData.itemID or nil
 
-                    if oldItemID ~= newItemID or UsabilityChanged(button, newItemData) then
+                    if oldItemID ~= newItemID or ItemButton:UsabilityChanged(button, newItemData) then
                         if newItemData then
                             ItemButton:SetItem(button, newItemData, iconSize, isReadOnly)
                             cachedItemData[slotKey] = newItemID

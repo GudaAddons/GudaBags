@@ -2338,6 +2338,17 @@ local function HideInnerShadow(button)
     end
 end
 
+-- For the frames' incremental updates: a rescan can flip an item's usable
+-- verdict while it never leaves its slot (fresh records on bank open, a
+-- skill-up), so an unchanged itemID is not enough to skip SetItem — the red
+-- overlay would keep the old verdict until the item moves. Checked even with
+-- the overlay off: the search "usable" filter reads the button's record too.
+function ItemButton:UsabilityChanged(button, newItemData)
+    local shown = button.itemData
+    return newItemData ~= nil and shown ~= nil and shown.itemID ~= nil
+        and shown.isUsable ~= newItemData.isUsable
+end
+
 function ItemButton:SetItem(button, itemData, size, isReadOnly)
     ns:ProfileBump("SetItem.calls")
     -- Hide Blizzard template's built-in textures (they may re-show from events)

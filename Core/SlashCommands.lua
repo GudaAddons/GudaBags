@@ -526,15 +526,22 @@ commandHandlers["unusable"] = function()
         return data.isUsable and "usable" or "UNUSABLE"
     end
     local bagID, slot = itemData.bagID, itemData.slot
-    local saved
     local BagScanner = ns:GetModule("BagScanner")
     local BankScanner = ns:GetModule("BankScanner")
     local bags = BagScanner and BagScanner.GetCachedBags and BagScanner:GetCachedBags()
     local bank = BankScanner and BankScanner.GetCachedBank and BankScanner:GetCachedBank()
     local bagData = (bags and bags[bagID]) or (bank and bank[bagID])
-    saved = bagData and bagData.slots and bagData.slots[slot]
-    ns:Print(string.format("  shown %s, saved %s%s", Verdict(itemData), Verdict(saved),
-        (saved and saved ~= itemData) and " (button holds an older record)" or ""))
+    local saved = bagData and bagData.slots and bagData.slots[slot]
+    -- Records are rebuilt on every bank open, so compare what they say, not
+    -- which table the button holds. A different item means the button shows
+    -- another character or a cached view: "saved" is not its record then.
+    local note = ""
+    if saved and saved.itemID ~= itemData.itemID then
+        note = " (saved slot holds a different item)"
+    elseif saved and saved.isUsable ~= itemData.isUsable then
+        note = " (MISMATCH: slot shows a stale verdict)"
+    end
+    ns:Print(string.format("  shown %s, saved %s%s", Verdict(itemData), Verdict(saved), note))
 end
 
 -- Diagnostic: every visible texture on the item button under the mouse, with its
