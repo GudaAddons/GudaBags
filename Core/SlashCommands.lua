@@ -516,6 +516,25 @@ commandHandlers["unusable"] = function()
     if ItemScanner and ItemScanner.ExplainUsability then
         ItemScanner:ExplainUsability(itemData.bagID, itemData.slot)
     end
+
+    -- What the slot is painted from vs. what the scanner has stored for it. A
+    -- fresh verdict above that disagrees with either one means the stale copy is
+    -- the bug, not the detection.
+    local function Verdict(data)
+        if not data then return "none" end
+        if data.isUsable == nil then return "unset" end
+        return data.isUsable and "usable" or "UNUSABLE"
+    end
+    local bagID, slot = itemData.bagID, itemData.slot
+    local saved
+    local BagScanner = ns:GetModule("BagScanner")
+    local BankScanner = ns:GetModule("BankScanner")
+    local bags = BagScanner and BagScanner.GetCachedBags and BagScanner:GetCachedBags()
+    local bank = BankScanner and BankScanner.GetCachedBank and BankScanner:GetCachedBank()
+    local bagData = (bags and bags[bagID]) or (bank and bank[bagID])
+    saved = bagData and bagData.slots and bagData.slots[slot]
+    ns:Print(string.format("  shown %s, saved %s%s", Verdict(itemData), Verdict(saved),
+        (saved and saved ~= itemData) and " (button holds an older record)" or ""))
 end
 
 -- Diagnostic: every visible texture on the item button under the mouse, with its
