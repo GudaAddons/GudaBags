@@ -148,7 +148,12 @@ function SettingsSchema.GetLayout()
         { type = "separator", label = L["SETTINGS_SECTION_COLUMNS"] },
         { type = "slider", key = "bagColumns", label = L["SETTINGS_BAG_COLUMNS"], min = 5, max = 22, step = 1 },
         { type = "slider", key = "bankColumns", label = L["SETTINGS_BANK_COLUMNS"], min = 5, max = 36, step = 1 },
-        { type = "slider", key = "guildBankColumns", label = L["SETTINGS_GUILD_BANK_COLUMNS"], min = 10, max = 36, step = 1 },
+        { type = "checkbox", key = "guildBankBlizzardLayout", label = L["SETTINGS_GUILD_BANK_BLIZZARD_LAYOUT"],
+          tooltip = L["SETTINGS_GUILD_BANK_BLIZZARD_LAYOUT_TIP"],
+          hidden = function() return not ns.Constants.FEATURES.GUILD_BANK end },
+        -- The Blizzard layout fixes the grid at 14 columns, so the slider only shows without it
+        { type = "slider", key = "guildBankColumns", label = L["SETTINGS_GUILD_BANK_COLUMNS"], min = 10, max = 36, step = 1,
+          hidden = function() return ns:GetModule("Database"):GetSetting("guildBankBlizzardLayout") end },
 
         { type = "separator", label = L["SETTINGS_SECTION_CATEGORY"],
           hidden = function() local Database = ns:GetModule("Database")

@@ -51,7 +51,12 @@ local guildBankLastRenderSig = nil
 local function ComputeGuildBankRenderSig()
     local selectedTab = (GuildBankScanner and GuildBankScanner:GetSelectedTab()) or 0
     local numTabs = (GuildBankScanner and GuildBankScanner:GetNumTabs()) or 0
-    return tostring(selectedTab) .. ":" .. tostring(numTabs)
+    -- Grid settings move every button, so a change made while the window was closed
+    -- must not take the fast reopen (OnSettingChanged ignores a hidden frame).
+    local grid = Database:GetSetting("guildBankBlizzardLayout") and "b"
+        or tostring(Database:GetSetting("guildBankColumns"))
+    return tostring(selectedTab) .. ":" .. tostring(numTabs) .. ":" .. grid
+        .. ":" .. tostring(Database:GetSetting("iconSize")) .. ":" .. tostring(Database:GetSetting("iconSpacing"))
 end
 
 -- Progressive ("All Tabs" can be ~588 buttons) rendering. Refresh places the
@@ -979,8 +984,11 @@ local function RenderOneSlot(slotInfo, st)
 
         st.currentY = st.currentY - st.headerHeight
     else
-        -- Regular slot
+        -- Regular slot (plus the gap between Blizzard's 2-column groups, if on)
         local x = st.currentCol * (st.iconSize + st.spacing)
+        if st.groupGap > 0 then
+            x = x + math.floor(st.currentCol / Constants.GUILD_BANK_GRID_GROUP) * st.groupGap
+        end
         local y = st.currentY
 
         local slotKey = slotInfo.tabIndex .. ":" .. slotInfo.slot
@@ -1240,6 +1248,14 @@ function GuildBankFrame:Refresh()
     local iconSize = Database:GetSetting("iconSize")
     local spacing = Database:GetSetting("iconSpacing")
     local columns = Database:GetSetting("guildBankColumns")
+    -- Blizzard layout: each tab is its own 14x7 grid, filled down each column first,
+    -- with a gap between 2-column groups — the slots sit where guildmates see them.
+    local blizzardLayout = Database:GetSetting("guildBankBlizzardLayout")
+    local groupGap = 0
+    if blizzardLayout then
+        columns = Constants.GUILD_BANK_GRID_COLUMNS
+        groupGap = math.max(2, math.floor(spacing * 1.5 + 0.5))
+    end
     local hasSearch = SearchBar:HasActiveFilters(frame)
     local selectedTab = GuildBankScanner and GuildBankScanner:GetSelectedTab() or 0
 
@@ -1273,14 +1289,31 @@ function GuildBankFrame:Refresh()
                 })
             end
 
-            -- Add slots from this tab
-            for slot = 1, (tabData.numSlots or Constants.GUILD_BANK_SLOTS_PER_TAB) do
-                local itemData = tabData.slots[slot]
-                table.insert(allSlots, {
-                    tabIndex = tabIndex,
-                    slot = slot,
-                    itemData = itemData,
-                })
+            -- Add slots from this tab. The renderer places them left to right, row by
+            -- row, so the Blizzard layout lists them in that visual order (slot 1, 8,
+            -- 15, ... across the top row). A full tab is exactly 7 rows, so each tab
+            -- is its own block.
+            local numTabSlots = tabData.numSlots or Constants.GUILD_BANK_SLOTS_PER_TAB
+            if blizzardLayout and numTabSlots == Constants.GUILD_BANK_SLOTS_PER_TAB then
+                for row = 0, Constants.GUILD_BANK_GRID_ROWS - 1 do
+                    for col = 0, Constants.GUILD_BANK_GRID_COLUMNS - 1 do
+                        local slot = Constants.GuildBankGridToSlot(col, row)
+                        table.insert(allSlots, {
+                            tabIndex = tabIndex,
+                            slot = slot,
+                            itemData = tabData.slots[slot],
+                        })
+                    end
+                end
+            else
+                for slot = 1, numTabSlots do
+                    local itemData = tabData.slots[slot]
+                    table.insert(allSlots, {
+                        tabIndex = tabIndex,
+                        slot = slot,
+                        itemData = itemData,
+                    })
+                end
             end
         end
     end
@@ -1300,6 +1333,7 @@ function GuildBankFrame:Refresh()
 
     local itemRows = math.ceil(numSlots / columns)
     local contentWidth = (iconSize * columns) + (spacing * (columns - 1))
+        + groupGap * (math.ceil(columns / Constants.GUILD_BANK_GRID_GROUP) - 1)
     local headerHeight = 20
     -- Calculate height: item rows + spacing between rows + headers (not double-counted)
     local actualContentHeight = (iconSize * itemRows) + (spacing * math.max(0, itemRows - 1)) + (headerCount * headerHeight)
@@ -1409,6 +1443,7 @@ function GuildBankFrame:Refresh()
         iconSize = iconSize,
         spacing = spacing,
         columns = columns,
+        groupGap = groupGap,
         contentWidth = contentWidth,
         headerHeight = headerHeight,
         hasSearch = hasSearch,
@@ -1843,7 +1878,7 @@ local function OnSettingChanged(event, key, value)
 
     if appearanceSettings[key] then
         UpdateFrameAppearance()  -- no rebuild here, so restyle the buttons
-    elseif key == "guildBankColumns" or key == "iconSize" or key == "iconSpacing" then
+    elseif key == "guildBankColumns" or key == "guildBankBlizzardLayout" or key == "iconSize" or key == "iconSpacing" then
         -- Column/size changes need full refresh
         UpdateFrameAppearance(true)  -- Refresh below restyles buttons
         GuildBankFrame:Refresh()

@@ -1540,7 +1540,7 @@ local function CreateSettingsFrame()
                 generalContent:RefreshAll()
             end
         end
-        if key == "bagViewType" or key == "bankViewType" then
+        if key == "bagViewType" or key == "bankViewType" or key == "guildBankBlizzardLayout" then
             local layoutContent = tabPanel:GetContent("layout")
             if layoutContent and layoutContent.RefreshAll then
                 layoutContent:RefreshAll()

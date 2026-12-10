@@ -41,6 +41,23 @@ Constants.FEATURES = {
 Constants.GUILD_BANK_MAX_TABS = 6
 Constants.GUILD_BANK_SLOTS_PER_TAB = 98  -- 14 columns x 7 rows
 
+-- Blizzard's guild bank grid: 14 columns x 7 rows, drawn as 7 groups of 2 columns,
+-- and slots fill DOWN each column first (1-7 is the leftmost column, 8-14 the next).
+-- Guildmates organise by this grid, so the "Blizzard layout" option mirrors it.
+Constants.GUILD_BANK_GRID_COLUMNS = 14
+Constants.GUILD_BANK_GRID_ROWS = 7
+Constants.GUILD_BANK_GRID_GROUP = 2  -- columns per visual group
+
+-- Slot number (1-98) at a 0-based grid cell, and the inverse.
+function Constants.GuildBankGridToSlot(col, row)
+    return col * Constants.GUILD_BANK_GRID_ROWS + row + 1
+end
+
+function Constants.GuildBankSlotToGrid(slot)
+    local i = slot - 1
+    return math.floor(i / Constants.GUILD_BANK_GRID_ROWS), i % Constants.GUILD_BANK_GRID_ROWS
+end
+
 -- Upper bound for probing Enum.BagIndex tab members. Retail defines 6 character
 -- bank tabs and 5 account (warband) tabs; Forever defines 9 of each. Probing past
 -- the end is free -- a missing member is simply nil -- so this only needs to stay
@@ -481,6 +498,7 @@ Constants.DEFAULTS = {
     bagColumns = 10,
     bankColumns = 15,
     guildBankColumns = 15,
+    guildBankBlizzardLayout = true,  -- place slots where Blizzard's guild bank does
     splitBagColumns = 2,
     splitBankColumns = 2,
     splitFullWidthBackpack = true,
