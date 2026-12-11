@@ -601,6 +601,19 @@ function GuildBankFrame:UpdateSideTabSelection()
 end
 
 -- Refresh only the purchase prompt (without hiding side tabs)
+-- The one place the scrollbar is shown or hidden. needsScroll is also read by the
+-- bar's OnShow hook, which re-hides it when the template shows it on its own.
+-- Every call starts at the top, so a tab switch never keeps the old offset.
+local function SetScrolling(needsScroll)
+    frame.needsScroll = needsScroll
+    local bar, up, down = frame.scrollBar, frame.scrollUpButton, frame.scrollDownButton
+    if bar then bar:SetShown(needsScroll) end
+    if up then up:SetShown(needsScroll) end
+    if down then down:SetShown(needsScroll) end
+    frame.scrollFrame:SetVerticalScroll(0)
+    frame.scrollFrame:EnableMouseWheel(needsScroll)
+end
+
 function GuildBankFrame:RefreshPurchasePrompt()
     if not frame then return end
 
@@ -611,15 +624,7 @@ function GuildBankFrame:RefreshPurchasePrompt()
     frame.container:Hide()
     frame.emptyMessage:Hide()
 
-    -- Hide scrollbar and buttons when showing purchase prompt
-    local scrollBar = frame.scrollFrame.ScrollBar or _G[frame.scrollFrame:GetName() .. "ScrollBar"]
-    local scrollUpButton = _G[frame.scrollFrame:GetName() .. "ScrollBarScrollUpButton"]
-    local scrollDownButton = _G[frame.scrollFrame:GetName() .. "ScrollBarScrollDownButton"]
-    if scrollBar then scrollBar:Hide() end
-    if scrollUpButton then scrollUpButton:Hide() end
-    if scrollDownButton then scrollDownButton:Hide() end
-    frame.scrollFrame:SetVerticalScroll(0)
-    frame.scrollFrame:EnableMouseWheel(false)
+    SetScrolling(false)
 
     if frame.purchasePrompt then
         -- Update tabs count text
@@ -795,11 +800,19 @@ local function CreateGuildBankFrame()
     if scrollBar then
         scrollBar:SetAlpha(0.7)
         scrollBar:Hide()
+        -- The template shows its bar on any scroll range, even a rounding-sized one
+        -- when the content fits the window exactly (a one-tab 14x7 grid does), and it
+        -- can do so after Refresh hid it. Only Refresh decides: f.needsScroll.
+        scrollBar:HookScript("OnShow", function(self)
+            if not f.needsScroll then self:Hide() end
+        end)
     end
     local scrollUpButton = _G[scrollFrame:GetName() .. "ScrollBarScrollUpButton"]
     local scrollDownButton = _G[scrollFrame:GetName() .. "ScrollBarScrollDownButton"]
     if scrollUpButton then scrollUpButton:Hide() end
     if scrollDownButton then scrollDownButton:Hide() end
+    -- Looked up once here; SetScrolling uses them on every render
+    f.scrollBar, f.scrollUpButton, f.scrollDownButton = scrollBar, scrollUpButton, scrollDownButton
     scrollFrame:SetVerticalScroll(0)
     scrollFrame:EnableMouseWheel(false)
 
@@ -1152,16 +1165,7 @@ function GuildBankFrame:Refresh()
         ReleaseAllGuildBankItems()
         frame.container:Hide()
         frame.emptyMessage:Hide()
-
-        -- Hide scrollbar and buttons when showing purchase prompt
-        local scrollBar = frame.scrollFrame.ScrollBar or _G[frame.scrollFrame:GetName() .. "ScrollBar"]
-        local scrollUpButton = _G[frame.scrollFrame:GetName() .. "ScrollBarScrollUpButton"]
-        local scrollDownButton = _G[frame.scrollFrame:GetName() .. "ScrollBarScrollDownButton"]
-        if scrollBar then scrollBar:Hide() end
-        if scrollUpButton then scrollUpButton:Hide() end
-        if scrollDownButton then scrollDownButton:Hide() end
-        frame.scrollFrame:SetVerticalScroll(0)
-        frame.scrollFrame:EnableMouseWheel(false)
+        SetScrolling(false)
 
         -- Only hide side tabs if no tabs exist at all
         if numTabs == 0 then
@@ -1230,6 +1234,7 @@ function GuildBankFrame:Refresh()
         ReleaseAllGuildBankItems()
         frame.container:Hide()
         frame.emptyMessage:Show()
+        SetScrolling(false)
         self:HideSideTabs()
 
         frame:SetSize(Constants.FRAME.GUILD_BANK_MIN_WIDTH, Constants.FRAME.GUILD_BANK_MIN_HEIGHT)
@@ -1292,28 +1297,20 @@ function GuildBankFrame:Refresh()
             -- Add slots from this tab. The renderer places them left to right, row by
             -- row, so the Blizzard layout lists them in that visual order (slot 1, 8,
             -- 15, ... across the top row). A full tab is exactly 7 rows, so each tab
-            -- is its own block.
+            -- is its own block. The scanner always saves 98 slots; a saved tab of any
+            -- other size can't be mapped to the grid and keeps plain slot order.
             local numTabSlots = tabData.numSlots or Constants.GUILD_BANK_SLOTS_PER_TAB
-            if blizzardLayout and numTabSlots == Constants.GUILD_BANK_SLOTS_PER_TAB then
-                for row = 0, Constants.GUILD_BANK_GRID_ROWS - 1 do
-                    for col = 0, Constants.GUILD_BANK_GRID_COLUMNS - 1 do
-                        local slot = Constants.GuildBankGridToSlot(col, row)
-                        table.insert(allSlots, {
-                            tabIndex = tabIndex,
-                            slot = slot,
-                            itemData = tabData.slots[slot],
-                        })
-                    end
-                end
-            else
-                for slot = 1, numTabSlots do
-                    local itemData = tabData.slots[slot]
-                    table.insert(allSlots, {
-                        tabIndex = tabIndex,
-                        slot = slot,
-                        itemData = itemData,
-                    })
-                end
+            local gridOrder = blizzardLayout and numTabSlots == Constants.GUILD_BANK_SLOTS_PER_TAB
+            local gridCols = Constants.GUILD_BANK_GRID_COLUMNS
+            for i = 0, numTabSlots - 1 do
+                local slot = gridOrder
+                    and Constants.GuildBankGridToSlot(i % gridCols, math.floor(i / gridCols))
+                    or i + 1
+                allSlots[#allSlots + 1] = {
+                    tabIndex = tabIndex,
+                    slot = slot,
+                    itemData = tabData.slots[slot],
+                }
             end
         end
     end
@@ -1384,36 +1381,9 @@ function GuildBankFrame:Refresh()
 
     frame.container:SetSize(contentWidth, math.max(actualContentHeight, 1))
 
-    -- Force hide scrollbar and disable scrolling when not needed
-    -- Must be done AFTER setting container size to override template's auto-show behavior
-    local scrollBar = frame.scrollFrame.ScrollBar or _G[frame.scrollFrame:GetName() .. "ScrollBar"]
-    local scrollUpButton = _G[frame.scrollFrame:GetName() .. "ScrollBarScrollUpButton"]
-    local scrollDownButton = _G[frame.scrollFrame:GetName() .. "ScrollBarScrollDownButton"]
-    if needsScroll then
-        if scrollBar then scrollBar:Show() end
-        if scrollUpButton then scrollUpButton:Show() end
-        if scrollDownButton then scrollDownButton:Show() end
-        frame.scrollFrame:EnableMouseWheel(true)
-        -- Start at the top on every (re)render, e.g. a tab switch. Without this the
-        -- scrollFrame keeps the previous tab's offset (clamped to the new content), so
-        -- the new tab appears scrolled/centered instead of aligned to the top.
-        frame.scrollFrame:SetVerticalScroll(0)
-    else
-        if scrollBar then scrollBar:Hide() end
-        if scrollUpButton then scrollUpButton:Hide() end
-        if scrollDownButton then scrollDownButton:Hide() end
-        frame.scrollFrame:SetVerticalScroll(0)
-        frame.scrollFrame:EnableMouseWheel(false)
-        -- Double-check hide after a frame to catch template's auto-show
-        C_Timer.After(0, function()
-            if not needsScroll then
-                if scrollBar then scrollBar:Hide() end
-                if scrollUpButton then scrollUpButton:Hide() end
-                if scrollDownButton then scrollDownButton:Hide() end
-                frame.scrollFrame:SetVerticalScroll(0)
-            end
-        end)
-    end
+    -- After the container is sized, so the template's own range-change show has
+    -- already happened; the OnShow hook catches any later one.
+    SetScrolling(needsScroll)
 
     -- Render items progressively: place the first chunk now (instant paint),
     -- then let renderDriver place the rest across frames within RENDER_BUDGET_MS.

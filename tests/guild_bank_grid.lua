@@ -9,37 +9,29 @@ LoadFile("Core/Constants.lua")
 
 local C = ns.Constants
 local T = Stubs.NewChecker()
+local slotAt = C.GuildBankGridToSlot
 
-local function at(slot)
-    local col, row = C.GuildBankSlotToGrid(slot)
-    return col .. "," .. row
-end
+print("Grid cell (column,row, 0-based) to slot:")
+T.check("top-left is slot 1", slotAt(0, 0) == 1)
+T.check("under slot 1 is slot 2", slotAt(0, 1) == 2)
+T.check("bottom of the first column is slot 7", slotAt(0, 6) == 7)
+T.check("top of the second column is slot 8", slotAt(1, 0) == 8)
+T.check("bottom of the second column is slot 14", slotAt(1, 6) == 14)
+T.check("the second group starts at slot 15", slotAt(2, 0) == 15)
+T.check("bottom-right is slot 98", slotAt(13, 6) == 98)
 
-print("Slot to grid (column,row, 0-based):")
-T.check("slot 1 is top-left", at(1) == "0,0")
-T.check("slot 2 is under slot 1", at(2) == "0,1")
-T.check("slot 7 is bottom of the first column", at(7) == "0,6")
-T.check("slot 8 starts the second column", at(8) == "1,0")
-T.check("slot 14 is bottom of the second column", at(14) == "1,6")
-T.check("slot 15 starts the second group", at(15) == "2,0")
-T.check("slot 98 is bottom-right", at(98) == "13,6")
-
-print("Round trip:")
-local seen, ok = {}, true
+print("Whole grid:")
+local seen, count, inRange = {}, 0, true
 for col = 0, C.GUILD_BANK_GRID_COLUMNS - 1 do
     for row = 0, C.GUILD_BANK_GRID_ROWS - 1 do
-        local slot = C.GuildBankGridToSlot(col, row)
-        local c2, r2 = C.GuildBankSlotToGrid(slot)
-        if seen[slot] or c2 ~= col or r2 ~= row then ok = false end
+        local slot = slotAt(col, row)
+        if slot < 1 or slot > C.GUILD_BANK_SLOTS_PER_TAB then inRange = false end
+        if not seen[slot] then count = count + 1 end
         seen[slot] = true
     end
 end
-T.check("every cell maps to its own slot and back", ok)
-local count = 0
-for slot in pairs(seen) do
-    if slot >= 1 and slot <= C.GUILD_BANK_SLOTS_PER_TAB then count = count + 1 end
-end
-T.check("the grid covers exactly slots 1-98", count == C.GUILD_BANK_SLOTS_PER_TAB)
+T.check("every cell is a slot from 1 to 98", inRange)
+T.check("no two cells share a slot, all 98 are used", count == C.GUILD_BANK_SLOTS_PER_TAB)
 T.check("default is on", C.DEFAULTS.guildBankBlizzardLayout == true)
 
 T.finish("guild bank slots map to Blizzard's grid")

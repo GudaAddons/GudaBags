@@ -48,14 +48,9 @@ Constants.GUILD_BANK_GRID_COLUMNS = 14
 Constants.GUILD_BANK_GRID_ROWS = 7
 Constants.GUILD_BANK_GRID_GROUP = 2  -- columns per visual group
 
--- Slot number (1-98) at a 0-based grid cell, and the inverse.
+-- Slot number (1-98) at a 0-based grid cell.
 function Constants.GuildBankGridToSlot(col, row)
     return col * Constants.GUILD_BANK_GRID_ROWS + row + 1
-end
-
-function Constants.GuildBankSlotToGrid(slot)
-    local i = slot - 1
-    return math.floor(i / Constants.GUILD_BANK_GRID_ROWS), i % Constants.GUILD_BANK_GRID_ROWS
 end
 
 -- Upper bound for probing Enum.BagIndex tab members. Retail defines 6 character
