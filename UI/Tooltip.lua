@@ -18,9 +18,9 @@ local GetItemQualityColor = ns.GetItemQualityColor
 -- Everything else is a hidden scanning tooltip (ours, Pawn's, CanIMogIt's, or
 -- any other addon's), which nobody sees and which would cost a full count pass.
 -- The comparison tooltips (ShoppingTooltip1/2, "Currently Equipped") are left out
--- on purpose. They always show a piece you are wearing, so their only count line
--- is "You - Equipped: 1", and beside a loot roll or vendor item that reads as if
--- you already own the item being offered.
+-- on purpose. They always show a piece you are wearing, so their count section
+-- usually reads "You - Equipped: 1", and beside a loot roll or vendor item that
+-- reads as if you already own the item being offered.
 --
 -- Resolved by name so a tooltip missing on a given flavor (GameTooltipTooltip on
 -- Classic Era/TBC) is simply absent. The same set drives the OnTooltipCleared
@@ -45,23 +45,13 @@ local function IsAllowedTooltip(tooltip)
     return allowedTooltips[tooltip] == true
 end
 
--- Duplicate suppression is PER TOOLTIP. This is the actual retail bug fix.
---
--- It used to be one module-wide boolean. On retail the item hook is
--- TooltipDataProcessor.AddTooltipPostCall, which fires for every tooltip built
--- from the data API. Hovering equippable gear in bags is exactly when Blizzard
--- builds ShoppingTooltip1/2 for the equipped piece, nested inside the same
--- SetBagItem call -- and its compare handler is registered at load, before our
--- PLAYER_LOGIN registration, so the comparison tooltip was served first. It
--- consumed the single flag, and the bag item's own tooltip then aborted. That is
--- why retail showed counts only on equipped items while Classic (whose hook is
--- bound to GameTooltip alone) was fine.
---
--- With the flag living on the tooltip itself, no tooltip can consume another's
--- turn. (Comparison tooltips are no longer written into at all, see
--- ALLOWED_TOOLTIP_NAMES, but the per-tooltip flag still keeps GameTooltip,
--- ItemRefTooltip and GameTooltipTooltip from blocking each other.) Set only after a
--- section is actually drawn, and cleared by that tooltip's own OnTooltipCleared.
+-- Duplicate suppression is PER TOOLTIP. Several hooks can fire for the same item
+-- on one tooltip (the Retail data post-call plus SetBagItem/SetHyperlink, or
+-- ShowForItem calling in directly), so each tooltip draws its section once. The
+-- flag lives on the tooltip itself, not in one module-wide boolean, so a tooltip
+-- drawn first (GameTooltipTooltip is built inside GameTooltip's own call) can't
+-- use up another tooltip's turn. Set only after a section is actually drawn, and
+-- cleared by that tooltip's own OnTooltipCleared.
 local INVENTORY_DRAWN = "gudaBagsInventoryDrawn"
 local CURRENCY_DRAWN = "gudaBagsCurrencyDrawn"
 
@@ -519,6 +509,16 @@ local function InitializeHooks()
         end
     end)
 
+    -- ItemRefTooltip: the window opened by clicking an item link in chat. Classic
+    -- has no data post-call, so it needs its own hook.
+    if ItemRefTooltip and ItemRefTooltip.SetHyperlink then
+        hooksecurefunc(ItemRefTooltip, "SetHyperlink", function(self, link)
+            if link and link:match("^item:") then
+                AddInventorySection(self, GetItemIDFromLink(link))
+            end
+        end)
+    end
+
     -- Hook SetBagItem for bag tooltips (other addons using GameTooltip)
     hooksecurefunc(GameTooltip, "SetBagItem", function(self, bagID, slot)
         local link = C_Container.GetContainerItemLink(bagID, slot)
@@ -655,25 +655,12 @@ local function InitializeHooks()
     end
 end
 
--- Hook secondary tooltips (ItemRefTooltip for chat links)
-local function InitializeSecondaryTooltipHooks()
-    -- ItemRefTooltip - shown when clicking item links in chat
-    if ItemRefTooltip and ItemRefTooltip.SetHyperlink then
-        hooksecurefunc(ItemRefTooltip, "SetHyperlink", function(self, link)
-            if link and link:match("^item:") then
-                AddInventorySection(self, GetItemIDFromLink(link))
-            end
-        end)
-    end
-end
-
 -- Initialize hooks on player login (or immediately if already logged in)
 local hooksInitialized = false
 local function SafeInitializeHooks()
     if hooksInitialized then return end
     hooksInitialized = true
     InitializeHooks()
-    InitializeSecondaryTooltipHooks()
 end
 
 Events:OnPlayerLogin(SafeInitializeHooks, Tooltip)
