@@ -17,8 +17,10 @@ local GetItemQualityColor = ns.GetItemQualityColor
 --
 -- Everything else is a hidden scanning tooltip (ours, Pawn's, CanIMogIt's, or
 -- any other addon's), which nobody sees and which would cost a full count pass.
--- ShoppingTooltip1/2 ARE included -- the comparison tooltips get counts too, via
--- the deliberate SetCompareItem hooks further down.
+-- The comparison tooltips (ShoppingTooltip1/2, "Currently Equipped") are left out
+-- on purpose. They always show a piece you are wearing, so their only count line
+-- is "You - Equipped: 1", and beside a loot roll or vendor item that reads as if
+-- you already own the item being offered.
 --
 -- Resolved by name so a tooltip missing on a given flavor (GameTooltipTooltip on
 -- Classic Era/TBC) is simply absent. The same set drives the OnTooltipCleared
@@ -26,8 +28,6 @@ local GetItemQualityColor = ns.GetItemQualityColor
 local ALLOWED_TOOLTIP_NAMES = {
     "GameTooltip",
     "ItemRefTooltip",
-    "ShoppingTooltip1",
-    "ShoppingTooltip2",
     "GameTooltipTooltip",
 }
 
@@ -58,7 +58,9 @@ end
 -- bound to GameTooltip alone) was fine.
 --
 -- With the flag living on the tooltip itself, no tooltip can consume another's
--- turn, and both the item and its comparison get their section. Set only after a
+-- turn. (Comparison tooltips are no longer written into at all, see
+-- ALLOWED_TOOLTIP_NAMES, but the per-tooltip flag still keeps GameTooltip,
+-- ItemRefTooltip and GameTooltipTooltip from blocking each other.) Set only after a
 -- section is actually drawn, and cleared by that tooltip's own OnTooltipCleared.
 local INVENTORY_DRAWN = "gudaBagsInventoryDrawn"
 local CURRENCY_DRAWN = "gudaBagsCurrencyDrawn"
@@ -653,7 +655,7 @@ local function InitializeHooks()
     end
 end
 
--- Hook secondary tooltips (ItemRefTooltip for chat links, ShoppingTooltips for comparison)
+-- Hook secondary tooltips (ItemRefTooltip for chat links)
 local function InitializeSecondaryTooltipHooks()
     -- ItemRefTooltip - shown when clicking item links in chat
     if ItemRefTooltip and ItemRefTooltip.SetHyperlink then
@@ -662,19 +664,6 @@ local function InitializeSecondaryTooltipHooks()
                 AddInventorySection(self, GetItemIDFromLink(link))
             end
         end)
-    end
-
-    -- ShoppingTooltip1 and ShoppingTooltip2 - comparison tooltips
-    for i = 1, 2 do
-        local shoppingTooltip = _G["ShoppingTooltip" .. i]
-        if shoppingTooltip and shoppingTooltip.SetCompareItem then
-            hooksecurefunc(shoppingTooltip, "SetCompareItem", function(self, ...)
-                local _, link = self:GetItem()
-                if link then
-                    AddInventorySection(self, GetItemIDFromLink(link))
-                end
-            end)
-        end
     end
 end
 
