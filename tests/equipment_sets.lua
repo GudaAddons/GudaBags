@@ -37,17 +37,14 @@ ns.GetItemInfoInstant = function(id)
     return id, "t", "s", EQUIP_LOC[id]
 end
 
--- Database with only what IsItemProtected and the prune read
+-- Database with only what IsItemProtected reads. Rebuilds must never touch the
+-- player's set exceptions, so nothing here can delete one.
 local settings = {autoLockSetItems = true}
-local locked, exceptions, pruned = {}, {}, 0
+local locked, exceptions = {}, {}
 local Database = {
     GetSetting = function(_, key) return settings[key] end,
     IsItemLocked = function(_, id) return locked[id] or false end,
     IsSetProtectionException = function(_, id) return exceptions[id] or false end,
-    PruneSetProtectionExceptions = function(_, isInSet)
-        pruned = pruned + 1
-        for id in pairs(exceptions) do if not isInSet(id) then exceptions[id] = nil end end
-    end,
 }
 ns:RegisterModule("Database", Database)
 
@@ -60,10 +57,14 @@ load("local ns, Database = ...\n" .. body)(ns, Database)
 LoadFile("Data/EquipmentSets.lua")
 local EquipmentSets = ns:GetModule("EquipmentSets")
 
-print("Before any set data has loaded:")
+print("Rebuilds keep the player's set unlocks:")
 exceptions[100] = true
 for _, fn in ipairs(loginFns) do fn() end
-T.check("an empty rebuild does not wipe the player's exceptions", exceptions[100] == true)
+T.check("a login rebuild with no set data keeps them", exceptions[100] == true)
+-- Forever mid-move: the set briefly reported without the unlocked piece
+sets[1] = {name = "Tank", items = {101}}
+handlers.EQUIPMENT_SETS_CHANGED()
+T.check("a rebuild missing the unlocked piece keeps them", exceptions[100] == true)
 
 -- Healer's list also names what Forever can report right after a bank move: a
 -- non-gear item and a bag in a set piece's old spot, plus -1 for an empty slot.
@@ -85,7 +86,6 @@ T.check("item not in another set", not EquipmentSets:IsInNamedSet(101, "Healer")
 T.check("unknown item in no named set", not EquipmentSets:IsInNamedSet(14047, "Tank"))
 T.check("shared item files under the alphabetically first set", EquipmentSets:GetPrimarySetName(100) == "Healer")
 T.check("no primary set for a non-set item", EquipmentSets:GetPrimarySetName(14047) == nil)
-T.check("the exception survived the real rebuild (item 100 is in a set)", exceptions[100] == true)
 
 print("Protection:")
 exceptions = {}

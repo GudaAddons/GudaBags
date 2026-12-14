@@ -2376,9 +2376,12 @@ function ItemButton:SetItem(button, itemData, size, isReadOnly)
     if button.pinIcon then button.pinIcon:Hide() end
     if button.pinIconShadow then button.pinIconShadow:Hide() end
 
-    -- A lock only the button knows about carries over while it keeps the same slot
+    -- A lock only the button knows about carries over while it keeps the same slot.
+    -- Live containers only: UpdateLockForItem never runs for guild bank or read-only
+    -- buttons, and there no live re-check would ever clear a carried lock.
     local prev = button.itemData
-    local carriedLock = button.slotLocked and prev ~= nil and itemData ~= nil
+    local carriedLock = button.slotLocked and not isReadOnly
+        and prev ~= nil and itemData ~= nil and not itemData.isGuildBank
         and prev.bagID == itemData.bagID and prev.slot == itemData.slot or false
 
     button.itemData = itemData

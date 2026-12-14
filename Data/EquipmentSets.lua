@@ -126,11 +126,11 @@ end
 -- Full rebuild from all sources
 -------------------------------------------------
 
--- prune: drop the player's per-item set exceptions for items no longer in any set.
--- Only when a set was actually changed: on login and on a source's first load the
--- other sources may not have loaded yet (Outfitter waits for its own init), and a
--- partial list would wipe exceptions for items in the missing sources.
-local function RebuildAll(prune)
+-- The player's per-item set exceptions (Database setProtectionExceptions) are never
+-- pruned here: a rebuild can see a partial list (a source still loading at login,
+-- Forever's report while set pieces move), and pruning against it silently re-locked
+-- items. An exception only matters while its item is in a set, so a leftover is harmless.
+local function RebuildAll()
     wipe(itemSets)
 
     if hasItemRack then
@@ -141,14 +141,6 @@ local function RebuildAll(prune)
     end
     if hasBlizzardSets then
         ScanBlizzardSets()
-    end
-
-    -- Also skipped while no set data has loaded at all, or every exception would go
-    local Database = ns:GetModule("Database")
-    if prune and Database and next(itemSets) then
-        Database:PruneSetProtectionExceptions(function(itemID)
-            return itemSets[itemID] ~= nil
-        end)
     end
 
     -- Sync persisted equipment set categories and invalidate caches
@@ -212,14 +204,12 @@ local function InitOutfitter()
 
     RebuildAll()
 
-    -- Listen for Outfitter's own change events (Outfitter passes its own arguments,
-    -- so RebuildAll is wrapped rather than handed over directly)
+    -- Listen for Outfitter's own change events
     if Outfitter_RegisterOutfitEvent then
-        local function OnOutfitChanged() RebuildAll(true) end
-        Outfitter_RegisterOutfitEvent("ADD_OUTFIT", OnOutfitChanged)
-        Outfitter_RegisterOutfitEvent("DELETE_OUTFIT", OnOutfitChanged)
-        Outfitter_RegisterOutfitEvent("EDIT_OUTFIT", OnOutfitChanged)
-        Outfitter_RegisterOutfitEvent("DID_RENAME_OUTFIT", OnOutfitChanged)
+        Outfitter_RegisterOutfitEvent("ADD_OUTFIT", RebuildAll)
+        Outfitter_RegisterOutfitEvent("DELETE_OUTFIT", RebuildAll)
+        Outfitter_RegisterOutfitEvent("EDIT_OUTFIT", RebuildAll)
+        Outfitter_RegisterOutfitEvent("DID_RENAME_OUTFIT", RebuildAll)
     end
 end
 
@@ -239,7 +229,7 @@ if C_EquipmentSet and C_EquipmentSet.GetEquipmentSetIDs then
     hasBlizzardSets = true
 
     Events:Register("EQUIPMENT_SETS_CHANGED", function()
-        RebuildAll(true)
+        RebuildAll()
     end, EquipmentSets)
 end
 

@@ -510,15 +510,6 @@ function Database:IsItemProtected(itemID)
         and not self:IsSetProtectionException(itemID)
 end
 
-function Database:PruneSetProtectionExceptions(isInSetFunc)
-    if not GudaBags_CharDB or not GudaBags_CharDB.setProtectionExceptions then return end
-    for itemID in pairs(GudaBags_CharDB.setProtectionExceptions) do
-        if not isInSetFunc(itemID) then
-            GudaBags_CharDB.setProtectionExceptions[itemID] = nil
-        end
-    end
-end
-
 function Database:GetCurrentCharacter()
     local fullName = GetPlayerFullName()
     if not fullName then return nil end
