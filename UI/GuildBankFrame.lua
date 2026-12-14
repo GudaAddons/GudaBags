@@ -51,12 +51,18 @@ local guildBankLastRenderSig = nil
 local function ComputeGuildBankRenderSig()
     local selectedTab = (GuildBankScanner and GuildBankScanner:GetSelectedTab()) or 0
     local numTabs = (GuildBankScanner and GuildBankScanner:GetNumTabs()) or 0
-    -- Grid settings move every button, so a change made while the window was closed
-    -- must not take the fast reopen (OnSettingChanged ignores a hidden frame).
+    -- Grid settings move every button, and the search bar, chips and footer move the
+    -- scroll area (only Refresh positions it), so a change made while the window was
+    -- closed must not take the fast reopen (OnSettingChanged ignores a hidden frame;
+    -- a header-toggled search bar resets on hide).
     local grid = Database:GetSetting("guildBankBlizzardLayout") and "b"
         or tostring(Database:GetSetting("guildBankColumns"))
+    local chrome = (GuildBankFrame:IsSearchBarVisible() and "s" or "")
+        .. (SearchBar:AreChipsVisible() and "c" or "")
+        .. (Database:GetSetting("showFooter") and "f" or "")
     return tostring(selectedTab) .. ":" .. tostring(numTabs) .. ":" .. grid
         .. ":" .. tostring(Database:GetSetting("iconSize")) .. ":" .. tostring(Database:GetSetting("iconSpacing"))
+        .. ":" .. chrome
 end
 
 -- Progressive ("All Tabs" can be ~588 buttons) rendering. Refresh places the
@@ -149,9 +155,6 @@ local function UpdateFrameAppearance(skipButtonRestyle)
     GuildBankHeader:SetBackdropAlpha(bgAlpha)
 
     local showSearchBar = GuildBankFrame:IsSearchBarVisible()
-    -- Ask SearchBar, not the raw setting: it also accounts for the user having hidden
-    -- every individual chip, which collapses the strip just like switching it off.
-    local showFilterChips = SearchBar:AreChipsVisible()
     local showFooter = Database:GetSetting("showFooter")
 
     -- Update search bar visibility (use SearchBar module API to handle filter chips)
@@ -166,19 +169,8 @@ local function UpdateFrameAppearance(skipButtonRestyle)
         end
     end
 
-    -- Update scroll frame positioning
-    local chipHeight = (showSearchBar and showFilterChips) and (Constants.FRAME.CHIP_STRIP_HEIGHT + 1) or 0
-    local topOffset = showSearchBar
-        and (Constants.FRAME.TITLE_HEIGHT + Constants.FRAME.SEARCH_BAR_HEIGHT + chipHeight + Constants.FRAME.PADDING + 6)
-        or (Constants.FRAME.TITLE_HEIGHT + Constants.FRAME.PADDING + 2)
-    local footerHeight = GuildBankFooter:GetHeight()
-    local bottomOffset = showFooter
-        and (footerHeight + Constants.FRAME.PADDING + 6)
-        or Constants.FRAME.PADDING
-
-    frame.scrollFrame:ClearAllPoints()
-    frame.scrollFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", Constants.FRAME.PADDING, -topOffset)
-    frame.scrollFrame:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -Constants.FRAME.PADDING - 20, bottomOffset)
+    -- The scroll frame is positioned only by Refresh: it alone knows whether the
+    -- scrollbar is needed, and every caller that moves it runs Refresh after this.
 
     -- Update footer visibility
     if showFooter then
