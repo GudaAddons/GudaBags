@@ -48,18 +48,25 @@ local guildBankHeld = false
 -- numTabs guards against a tab being purchased while away (which IncrementalUpdate,
 -- working slot-by-slot on the existing layout, can't add).
 local guildBankLastRenderSig = nil
+
+-- What sits above and below the scroll area: search bar, its filter chips (only
+-- when the bar shows), footer. The layout and the render signature both read it here.
+local function GetChromeState()
+    local showSearchBar = GuildBankFrame:IsSearchBarVisible()
+    local showChips = showSearchBar and SearchBar:AreChipsVisible()
+    return showSearchBar, showChips, Database:GetSetting("showFooter")
+end
+
 local function ComputeGuildBankRenderSig()
     local selectedTab = (GuildBankScanner and GuildBankScanner:GetSelectedTab()) or 0
     local numTabs = (GuildBankScanner and GuildBankScanner:GetNumTabs()) or 0
-    -- Grid settings move every button, and the search bar, chips and footer move the
-    -- scroll area (only Refresh positions it), so a change made while the window was
-    -- closed must not take the fast reopen (OnSettingChanged ignores a hidden frame;
-    -- a header-toggled search bar resets on hide).
+    -- Grid settings move every button, and the chrome moves the scroll area, so a
+    -- change made while the window was closed must not take the fast reopen
+    -- (OnSettingChanged ignores a hidden frame; a header-toggled search bar resets on hide).
     local grid = Database:GetSetting("guildBankBlizzardLayout") and "b"
         or tostring(Database:GetSetting("guildBankColumns"))
-    local chrome = (GuildBankFrame:IsSearchBarVisible() and "s" or "")
-        .. (SearchBar:AreChipsVisible() and "c" or "")
-        .. (Database:GetSetting("showFooter") and "f" or "")
+    local showSearchBar, showChips, showFooter = GetChromeState()
+    local chrome = (showSearchBar and "s" or "") .. (showChips and "c" or "") .. (showFooter and "f" or "")
     return tostring(selectedTab) .. ":" .. tostring(numTabs) .. ":" .. grid
         .. ":" .. tostring(Database:GetSetting("iconSize")) .. ":" .. tostring(Database:GetSetting("iconSpacing"))
         .. ":" .. chrome
@@ -154,23 +161,20 @@ local function UpdateFrameAppearance(skipButtonRestyle)
 
     GuildBankHeader:SetBackdropAlpha(bgAlpha)
 
-    local showSearchBar = GuildBankFrame:IsSearchBarVisible()
-    local showFooter = Database:GetSetting("showFooter")
+    local showSearchBar, _, showFooter = GetChromeState()
 
     -- Update search bar visibility (use SearchBar module API to handle filter chips)
-    local SearchBar = ns:GetModule("SearchBar")
-    if SearchBar then
-        if showSearchBar then
-            SearchBar:Show(frame)
-            searchBar:SetPoint("TOPLEFT", frame, "TOPLEFT", Constants.FRAME.PADDING, -(Constants.FRAME.TITLE_HEIGHT + Constants.FRAME.PADDING))
-            searchBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -Constants.FRAME.PADDING, -(Constants.FRAME.TITLE_HEIGHT + Constants.FRAME.PADDING))
-        else
-            SearchBar:Hide(frame)
-        end
+    if showSearchBar then
+        SearchBar:Show(frame)
+        searchBar:SetPoint("TOPLEFT", frame, "TOPLEFT", Constants.FRAME.PADDING, -(Constants.FRAME.TITLE_HEIGHT + Constants.FRAME.PADDING))
+        searchBar:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -Constants.FRAME.PADDING, -(Constants.FRAME.TITLE_HEIGHT + Constants.FRAME.PADDING))
+    else
+        SearchBar:Hide(frame)
     end
 
-    -- The scroll frame is positioned only by Refresh: it alone knows whether the
-    -- scrollbar is needed, and every caller that moves it runs Refresh after this.
+    -- The scroll area is placed by LayoutFrame, from Refresh and RefreshPurchasePrompt:
+    -- only they know whether a scrollbar shows. Callers that change the chrome run
+    -- Refresh alongside this; a fast reopen is gated on the chrome by the render signature.
 
     -- Update footer visibility
     if showFooter then
@@ -592,7 +596,6 @@ function GuildBankFrame:UpdateSideTabSelection()
     end
 end
 
--- Refresh only the purchase prompt (without hiding side tabs)
 -- The one place the scrollbar is shown or hidden. needsScroll is also read by the
 -- bar's OnShow hook, which re-hides it when the template shows it on its own.
 -- Every call starts at the top, so a tab switch never keeps the old offset.
@@ -606,6 +609,39 @@ local function SetScrolling(needsScroll)
     frame.scrollFrame:EnableMouseWheel(needsScroll)
 end
 
+-- Space the chrome takes above and below the scroll area.
+local function GetScrollAreaInsets()
+    local showSearchBar, showChips, showFooter = GetChromeState()
+    local chipHeight = showChips and (Constants.FRAME.CHIP_STRIP_HEIGHT + 1) or 0
+    local topOffset = showSearchBar
+        and (Constants.FRAME.TITLE_HEIGHT + Constants.FRAME.SEARCH_BAR_HEIGHT + chipHeight + Constants.FRAME.PADDING + 6)
+        or (Constants.FRAME.TITLE_HEIGHT + Constants.FRAME.PADDING + 2)
+    local bottomOffset = showFooter
+        and (GuildBankFooter:GetHeight() + Constants.FRAME.PADDING + 6)
+        or Constants.FRAME.PADDING
+    return topOffset, bottomOffset
+end
+
+-- Sizes the window and fits the scroll area (which the item grid, purchase prompt and
+-- empty message all fill) between the chrome, leaving scrollbarWidth on the right.
+-- Pins the top edge: the frame is CENTER-anchored, so a height change would otherwise
+-- grow/shrink symmetrically and move the top, very visible switching All Tabs <->
+-- a single tab. Re-anchoring by TOPLEFT makes it grow only down and right.
+local function LayoutFrame(width, height, scrollbarWidth)
+    local prevTop, prevLeft = frame:GetTop(), frame:GetLeft()
+    frame:SetSize(width, height)
+    if prevTop and prevLeft then
+        frame:ClearAllPoints()
+        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", prevLeft, prevTop)
+    end
+
+    local topOffset, bottomOffset = GetScrollAreaInsets()
+    frame.scrollFrame:ClearAllPoints()
+    frame.scrollFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", Constants.FRAME.PADDING, -topOffset)
+    frame.scrollFrame:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -Constants.FRAME.PADDING - scrollbarWidth, bottomOffset)
+end
+
+-- Shows the purchase prompt in place of the items (side tabs are left as they are)
 function GuildBankFrame:RefreshPurchasePrompt()
     if not frame then return end
 
@@ -655,9 +691,9 @@ function GuildBankFrame:RefreshPurchasePrompt()
     local minWidth = Constants.FRAME.GUILD_BANK_MIN_WIDTH + 150  -- prompt text is wide
     local minHeight = Constants.FRAME.GUILD_BANK_MIN_HEIGHT
     if numTabs == 0 then
-        frame:SetSize(minWidth, minHeight)
+        LayoutFrame(minWidth, minHeight, 0)
     else
-        frame:SetSize(math.max(frame:GetWidth(), minWidth), math.max(frame:GetHeight(), minHeight))
+        LayoutFrame(math.max(frame:GetWidth(), minWidth), math.max(frame:GetHeight(), minHeight), 0)
     end
 
     GuildBankFooter:UpdateSlotInfo(0, 0)
@@ -791,7 +827,8 @@ local function CreateGuildBankFrame()
         GuildBankFrame:TransferMatchedItems()
     end)
 
-    -- Scroll frame
+    -- Scroll frame. These anchors are only a starting point: LayoutFrame places it
+    -- on every Refresh, which always runs before the window is first shown.
     local scrollFrame = CreateFrame("ScrollFrame", "GudaGuildBankScrollFrame", f, "UIPanelScrollFrameTemplate")
     scrollFrame:SetPoint("TOPLEFT", f, "TOPLEFT", Constants.FRAME.PADDING, -(Constants.FRAME.TITLE_HEIGHT + SearchBar:GetTotalHeight(f) + Constants.FRAME.PADDING + 6))
     scrollFrame:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -Constants.FRAME.PADDING - 20, GuildBankFooter:GetHeight() + Constants.FRAME.PADDING + 6)
@@ -1159,8 +1196,7 @@ function GuildBankFrame:Refresh()
     -- Check if we need to show the purchase tab prompt
     -- This happens when: guild bank is open AND (no tabs purchased OR purchase tab is selected)
     local numTabs = GetNumGuildBankTabs and GetNumGuildBankTabs() or 0
-    local tabCost = GetGuildBankTabCost and GetGuildBankTabCost() or 0
-    ns:Debug("  numTabs =", numTabs, "tabCost =", tabCost, "showingPurchasePrompt =", showingPurchasePrompt)
+    ns:Debug("  numTabs =", numTabs, "showingPurchasePrompt =", showingPurchasePrompt)
 
     if isGuildBankOpen and (numTabs == 0 or showingPurchasePrompt) then
         ns:Debug("  Showing purchase prompt")
@@ -1195,7 +1231,7 @@ function GuildBankFrame:Refresh()
         SetScrolling(false)
         self:HideSideTabs()
 
-        frame:SetSize(Constants.FRAME.GUILD_BANK_MIN_WIDTH, Constants.FRAME.GUILD_BANK_MIN_HEIGHT)
+        LayoutFrame(Constants.FRAME.GUILD_BANK_MIN_WIDTH, Constants.FRAME.GUILD_BANK_MIN_HEIGHT, 0)
         GuildBankFooter:UpdateSlotInfo(0, 0)
         return
     end
@@ -1294,17 +1330,7 @@ function GuildBankFrame:Refresh()
     local actualContentHeight = (iconSize * itemRows) + (spacing * math.max(0, itemRows - 1)) + (headerCount * headerHeight)
 
     -- Calculate frame dimensions
-    local showSearchBar = GuildBankFrame:IsSearchBarVisible()
-    local showFilterChips = SearchBar:AreChipsVisible()
-    local showFooter = Database:GetSetting("showFooter")
-    local chipHeight = (showSearchBar and showFilterChips) and (Constants.FRAME.CHIP_STRIP_HEIGHT + 1) or 0
-    local topOffset = showSearchBar
-        and (Constants.FRAME.TITLE_HEIGHT + Constants.FRAME.SEARCH_BAR_HEIGHT + chipHeight + Constants.FRAME.PADDING + 6)
-        or (Constants.FRAME.TITLE_HEIGHT + Constants.FRAME.PADDING + 2)
-    local footerHeight = GuildBankFooter:GetHeight()
-    local bottomOffset = showFooter
-        and (footerHeight + Constants.FRAME.PADDING + 6)
-        or Constants.FRAME.PADDING
+    local topOffset, bottomOffset = GetScrollAreaInsets()
     local chromeHeight = topOffset + bottomOffset
 
     local frameWidth = math.max(contentWidth + (Constants.FRAME.PADDING * 2), Constants.FRAME.GUILD_BANK_MIN_WIDTH)
@@ -1320,22 +1346,7 @@ function GuildBankFrame:Refresh()
     local needsScroll = actualContentHeight > scrollAreaHeight + 5
 
     local scrollbarWidth = needsScroll and 20 or 0
-    -- Pin the top edge across the resize. The frame is CENTER-anchored, so changing its
-    -- height would otherwise grow/shrink symmetrically and move the top — very visible
-    -- switching All Tabs <-> a single tab (big height change). Capture the current
-    -- top-left and re-anchor by TOPLEFT so the frame only grows downward; the top stays
-    -- put (matches the bank, whose per-tab height barely changes so it never looks off).
-    local prevTop = frame:GetTop()
-    local prevLeft = frame:GetLeft()
-    frame:SetSize(frameWidth + scrollbarWidth, actualFrameHeight)
-    if prevTop and prevLeft then
-        frame:ClearAllPoints()
-        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", prevLeft, prevTop)
-    end
-
-    frame.scrollFrame:ClearAllPoints()
-    frame.scrollFrame:SetPoint("TOPLEFT", frame, "TOPLEFT", Constants.FRAME.PADDING, -topOffset)
-    frame.scrollFrame:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -Constants.FRAME.PADDING - scrollbarWidth, bottomOffset)
+    LayoutFrame(frameWidth + scrollbarWidth, actualFrameHeight, scrollbarWidth)
 
     frame.container:SetSize(contentWidth, math.max(actualContentHeight, 1))
 
