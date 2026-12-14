@@ -1,0 +1,83 @@
+-- Harness: equipment set lookups (Data/EquipmentSets.lua) and the one shared
+-- protection check (Database:IsItemProtected). Set membership is by itemID, so an
+-- item that is in no set (runecloth, a quest item) must never read as protected,
+-- and an item the player unlocked must read as unprotected everywhere.
+
+local Stubs = dofile(os.getenv("GUDABAGS_PATH") .. "/tests/stubs.lua")
+local ns, LoadFile = Stubs.NewAddon()
+local T = Stubs.NewChecker()
+
+function wipe(t) for k in pairs(t) do t[k] = nil end return t end
+
+local handlers, loginFns = {}, {}
+ns:RegisterModule("Events", {
+    Register = function(_, event, fn) handlers[event] = fn end,
+    OnPlayerLogin = function(_, fn) loginFns[#loginFns + 1] = fn end,
+    Fire = function() end,
+})
+
+-- Two Blizzard sets: "Tank" and "Healer" share item 100.
+local sets = {}
+C_EquipmentSet = {
+    GetEquipmentSetIDs = function() local ids = {} for id in pairs(sets) do ids[#ids + 1] = id end return ids end,
+    GetEquipmentSetInfo = function(id) return sets[id] and sets[id].name end,
+    GetItemIDs = function(id) return sets[id] and sets[id].items end,
+}
+ns.IsAddOnLoaded = function() return false end
+
+-- Database with only what IsItemProtected and the prune read
+local settings = {autoLockSetItems = true}
+local locked, exceptions, pruned = {}, {}, 0
+local Database = {
+    GetSetting = function(_, key) return settings[key] end,
+    IsItemLocked = function(_, id) return locked[id] or false end,
+    IsSetProtectionException = function(_, id) return exceptions[id] or false end,
+    PruneSetProtectionExceptions = function(_, isInSet)
+        pruned = pruned + 1
+        for id in pairs(exceptions) do if not isInSet(id) then exceptions[id] = nil end end
+    end,
+}
+ns:RegisterModule("Database", Database)
+
+-- Database:IsItemProtected is copied from the real file, so the test runs the shipped code
+local src = io.open(os.getenv("GUDABAGS_PATH") .. "/Core/Database.lua"):read("*a")
+local body = src:match("(function Database:IsItemProtected.-\nend)")
+T.check("Database:IsItemProtected found", body ~= nil)
+load("local ns, Database = ...\n" .. body)(ns, Database)
+
+LoadFile("Data/EquipmentSets.lua")
+local EquipmentSets = ns:GetModule("EquipmentSets")
+
+print("Before any set data has loaded:")
+exceptions[100] = true
+for _, fn in ipairs(loginFns) do fn() end
+T.check("an empty rebuild does not wipe the player's exceptions", exceptions[100] == true)
+
+sets[1] = {name = "Tank", items = {100, 101}}
+sets[2] = {name = "Healer", items = {100, 102}}
+handlers.EQUIPMENT_SETS_CHANGED()
+
+print("Set lookups:")
+T.check("set item is in a set", EquipmentSets:IsInSet(101))
+T.check("runecloth (not in a set) is not", not EquipmentSets:IsInSet(14047))
+T.check("item in its named set", EquipmentSets:IsInNamedSet(100, "Healer"))
+T.check("item not in another set", not EquipmentSets:IsInNamedSet(101, "Healer"))
+T.check("unknown item in no named set", not EquipmentSets:IsInNamedSet(14047, "Tank"))
+T.check("shared item files under the alphabetically first set", EquipmentSets:GetPrimarySetName(100) == "Healer")
+T.check("no primary set for a non-set item", EquipmentSets:GetPrimarySetName(14047) == nil)
+T.check("the exception survived the real rebuild (item 100 is in a set)", exceptions[100] == true)
+
+print("Protection:")
+exceptions = {}
+T.check("set item is protected", Database:IsItemProtected(101))
+T.check("runecloth is not protected", not Database:IsItemProtected(14047))
+exceptions[101] = true
+T.check("an unlocked set item is not protected", not Database:IsItemProtected(101))
+locked[14047] = true
+T.check("a manually locked item is protected", Database:IsItemProtected(14047))
+settings.autoLockSetItems = false
+T.check("set protection off: set item not protected", not Database:IsItemProtected(102))
+T.check("set protection off: manual lock still counts", Database:IsItemProtected(14047))
+T.check("nil itemID is not protected", not Database:IsItemProtected(nil))
+
+T.finish("equipment set lookups and protection")

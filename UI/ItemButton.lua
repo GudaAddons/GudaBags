@@ -220,19 +220,6 @@ local function ResolveButtonIcon(itemData)
     return UNRESOLVED_ICON
 end
 
--- Check if an item is protected from selling/deleting (user-locked or in equipment set)
-local function IsItemProtected(itemID)
-    if not itemID then return false end
-    if Database:IsItemLocked(itemID) then return true end
-    if Database:GetSetting("autoLockSetItems") then
-        local EquipSets = ns:GetModule("EquipmentSets")
-        if EquipSets and EquipSets:IsInSet(itemID)
-           and not Database:IsSetProtectionException(itemID) then
-            return true
-        end
-    end
-    return false
-end
 
 -- Protect locked items from disenchant/milling/prospecting without tainting secure click chain
 -- Uses overlay frames on protected buttons that eat clicks while spell targeting is active
@@ -266,7 +253,7 @@ local function CreateSpellOverlay(button)
 end
 
 local function UpdateSpellOverlay(button)
-    if spellTargetingActive and button.itemData and button.itemData.itemID and IsItemProtected(button.itemData.itemID) then
+    if spellTargetingActive and button.itemData and button.itemData.itemID and Database:IsItemProtected(button.itemData.itemID) then
         local overlay = CreateSpellOverlay(button)
         overlay:SetFrameLevel(button:GetFrameLevel() + 21)
         overlay:Show()
@@ -364,10 +351,6 @@ function ItemButton:ToggleItemProtection(itemID, itemRef)
     ToggleItemProtection(itemID, itemRef)
 end
 
-function ItemButton:IsItemProtected(itemID)
-    return IsItemProtected(itemID)
-end
-
 -- Alt+Right-Click slot pin toggle, shared like ToggleButtonLock (requires GudaBags sort on Retail)
 local function ToggleButtonPin(button)
     if ns.IsRetail and not Database:GetSetting("gudaSort") then
@@ -431,7 +414,7 @@ local function CreateMerchantOverlay(button)
 end
 
 local function UpdateMerchantOverlay(button)
-    if merchantProtectionActive and button.itemData and button.itemData.itemID and IsItemProtected(button.itemData.itemID) then
+    if merchantProtectionActive and button.itemData and button.itemData.itemID and Database:IsItemProtected(button.itemData.itemID) then
         local overlay = CreateMerchantOverlay(button)
         overlay:SetFrameLevel(button:GetFrameLevel() + 20)
         -- Let left-button input (pick up, drag, shift-link) reach the item below;
@@ -476,7 +459,7 @@ local function UpdateSellCatcher()
     end
     if not sellCatcher then return end
     local cursorType, itemID = GetCursorInfo()
-    if cursorType == "item" and itemID and IsItemProtected(itemID) then
+    if cursorType == "item" and itemID and Database:IsItemProtected(itemID) then
         sellCatcher:SetFrameLevel(MerchantFrame:GetFrameLevel() + 100)
         sellCatcher:Show()
     else
@@ -547,7 +530,7 @@ local function HookDeletePopup(dialogName)
     local originalOnShow = StaticPopupDialogs[dialogName].OnShow
     StaticPopupDialogs[dialogName].OnShow = function(self, ...)
         local cursorType, itemID = GetCursorInfo()
-        if cursorType == "item" and itemID and IsItemProtected(itemID) then
+        if cursorType == "item" and itemID and Database:IsItemProtected(itemID) then
             local L = ns.L
             ns:Print(string.format(L["ITEM_LOCKED_CANNOT_DELETE"], select(2, GetItemInfo(itemID)) or ""))
             ClearCursor()
@@ -2384,6 +2367,7 @@ function ItemButton:SetItem(button, itemData, size, isReadOnly)
 
     button.itemData = itemData
     button.isReadOnly = isReadOnly or false
+    button.slotLocked = false  -- set below for real items
 
     local settings = GetCachedSettings()
     size = size or settings.iconSize
@@ -2532,6 +2516,9 @@ function ItemButton:SetItem(button, itemData, size, isReadOnly)
             end
         end
 
+        -- Kept on the button: UpdateLockForItem changes it between scans, and the
+        -- scanner's record may by then describe a different item.
+        button.slotLocked = isLocked or false
         if isLocked then
             button.lockOverlay:Show()
             SetItemButtonDesaturated(button, true)
@@ -2606,36 +2593,28 @@ function ItemButton:SetItem(button, itemData, size, isReadOnly)
         if button.equipSetIcon then
             local markIcon = nil
 
-            -- Equipment set mark (higher priority)
+            local CategoryManager = ns:GetModule("CategoryManager")
+
+            -- Equipment set mark (higher priority): decided by the item itself. The
+            -- set's category (when set categories are on) can override the icon.
             if settings.markEquipmentSets and itemData.itemID then
                 local EquipSets = ns:GetModule("EquipmentSets")
                 if EquipSets and EquipSets:IsInSet(itemData.itemID) then
                     markIcon = "Interface\\AddOns\\GudaBags\\Assets\\equipment.png"
-                    local Database = ns:GetModule("Database")
-                    if Database and Database:GetSetting("showEquipSetCategories") then
-                        local CategoryManager = ns:GetModule("CategoryManager")
-                        if CategoryManager then
-                            local setNames = EquipSets:GetSetNames(itemData.itemID)
-                            if setNames and #setNames > 0 then
-                                table.sort(setNames)
-                                local catDef = CategoryManager:GetCategory("EquipSet:" .. setNames[1])
-                                if catDef and catDef.categoryMark then
-                                    markIcon = catDef.categoryMark
-                                end
-                            end
-                        end
+                    local _, setDef = CategoryManager:GetItemSetCategory(itemData.itemID)
+                    if setDef and setDef.categoryMark then
+                        markIcon = setDef.categoryMark
                     end
                 end
             end
 
-            -- General category mark (if no equipment set mark)
+            -- General category mark (if no equipment set mark). Never an equipment
+            -- set section's: categoryId is only reassigned on a rebuild, so a button
+            -- reused for another item can still carry the old set section's id.
             if not markIcon and button.categoryId then
-                local CategoryManager = ns:GetModule("CategoryManager")
-                if CategoryManager then
-                    local catDef = CategoryManager:GetCategory(button.categoryId)
-                    if catDef and catDef.categoryMark then
-                        markIcon = catDef.categoryMark
-                    end
+                local catDef = CategoryManager:GetCategory(button.categoryId)
+                if catDef and catDef.categoryMark and not catDef.isEquipSet then
+                    markIcon = catDef.categoryMark
                 end
             end
 
@@ -2889,29 +2868,9 @@ end
 function ItemButton:UpdateUserLockIcon(button)
     if not button.userLockIcon then return end
     local itemData = button.itemData
-    if itemData and itemData.itemID and not button.isReadOnly then
-        local Database = ns:GetModule("Database")
-        if Database:IsItemLocked(itemData.itemID) then
-            button.userLockIcon:Show()
-            if button.userLockIconStroke then button.userLockIconStroke:Show() end
-            UpdateMerchantOverlay(button)
-            UpdateSpellOverlay(button)
-            return
-        end
-        if Database:GetSetting("autoLockSetItems") then
-            local EquipSets = ns:GetModule("EquipmentSets")
-            if EquipSets and EquipSets:IsInSet(itemData.itemID)
-               and not Database:IsSetProtectionException(itemData.itemID) then
-                button.userLockIcon:Show()
-                if button.userLockIconStroke then button.userLockIconStroke:Show() end
-                UpdateMerchantOverlay(button)
-                UpdateSpellOverlay(button)
-                return
-            end
-        end
-    end
-    button.userLockIcon:Hide()
-    if button.userLockIconStroke then button.userLockIconStroke:Hide() end
+    local protected = (itemData and not button.isReadOnly and Database:IsItemProtected(itemData.itemID)) or false
+    button.userLockIcon:SetShown(protected)
+    if button.userLockIconStroke then button.userLockIconStroke:SetShown(protected) end
     UpdateMerchantOverlay(button)
     UpdateSpellOverlay(button)
 end
@@ -2934,6 +2893,7 @@ function ItemButton:SetEmpty(button, bagID, slot, size, isReadOnly, isGuildBank)
 
     button.itemData = {bagID = bagID, slot = slot, isGuildBank = isGuildBank or false}
     button.isReadOnly = isReadOnly or false
+    button.slotLocked = false
 
     -- Set IDs for ContainerFrameItemButtonTemplate's secure click handler
     -- Use invalid IDs for read-only mode or guild bank items to prevent template from
@@ -3107,7 +3067,7 @@ end
 local function RestingDesaturated(button)
     local itemData = button.itemData
     if not itemData then return false end
-    return itemData.isEmptySlots or itemData.locked or false
+    return itemData.isEmptySlots or button.slotLocked or false
 end
 
 function ItemButton:HighlightBagSlots(bagID, owner)
@@ -3389,13 +3349,15 @@ function ItemButton:UpdateLockForItem(bagID, slotID)
             and not itemData.isEmptySlots
             and not button.isEmptySlotButton
             and not itemData.isGuildBank and not button.isReadOnly then
+            -- Only the grey "moving" state follows the live slot. The padlock is left
+            -- alone: it belongs to the item the button draws (SetItem), and during a
+            -- move the slot can already hold a different item than the button shows,
+            -- which used to put a set item's padlock on runecloth or a quest item.
+            -- The state lives on the button, not the scanner record, for the same reason.
             local itemInfo = C_Container.GetContainerItemInfo(bagID, slotID)
             local isLocked = itemInfo and itemInfo.isLocked or false
+            button.slotLocked = isLocked
 
-            -- Update cached state
-            button.itemData.locked = isLocked
-
-            -- Update visual state
             if isLocked then
                 button.lockOverlay:Show()
                 SetItemButtonDesaturated(button, true)
@@ -3403,15 +3365,6 @@ function ItemButton:UpdateLockForItem(bagID, slotID)
                 button.lockOverlay:Hide()
                 -- A button dimmed by search or the open-window fade stays gray
                 SetItemButtonDesaturated(button, button.searchDimmed or false)
-            end
-
-            -- Refresh user lock icon using live API data (itemData may be stale)
-            if itemInfo and itemInfo.itemID and IsItemProtected(itemInfo.itemID) then
-                if button.userLockIcon then button.userLockIcon:Show() end
-                if button.userLockIconStroke then button.userLockIconStroke:Show() end
-            else
-                if button.userLockIcon then button.userLockIcon:Hide() end
-                if button.userLockIconStroke then button.userLockIconStroke:Hide() end
             end
             return  -- Found the button, done
         end

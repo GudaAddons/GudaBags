@@ -2038,18 +2038,7 @@ function SearchBar:ItemMatchesFilters(parent, itemData)
     -- 0) Equipment set filter: only items in the selected set
     if state.equipSet then
         local EquipmentSets = ns:GetModule("EquipmentSets")
-        if EquipmentSets and itemData.itemID then
-            local setNames = EquipmentSets:GetSetNames(itemData.itemID)
-            if not setNames then return false end
-            local found = false
-            for _, name in ipairs(setNames) do
-                if name == state.equipSet then
-                    found = true
-                    break
-                end
-            end
-            if not found then return false end
-        else
+        if not (EquipmentSets and EquipmentSets:IsInNamedSet(itemData.itemID, state.equipSet)) then
             return false
         end
     end

@@ -3810,11 +3810,13 @@ function BankFrame:TransferMatchedItems()
 
     if not bank or not bagIDs then return end
 
+    local BagStacks = ns:GetModule("BagStacks")
     for _, bagID in ipairs(bagIDs) do
         local bagData = bank[bagID]
         if bagData and bagData.slots then
             for slot, itemData in pairs(bagData.slots) do
-                if itemData and itemData.itemID and SearchBar:ItemMatchesFilters(frame, itemData) then
+                if itemData and itemData.itemID and SearchBar:ItemMatchesFilters(frame, itemData)
+                    and BagStacks:IsSlotReadyToMove(bagID, slot, itemData.itemID) then
                     C_Container.UseContainerItem(bagID, slot)
                 end
             end

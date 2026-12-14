@@ -17,12 +17,6 @@ local hasBlizzardSets = false
 -- Rebuild helpers
 -------------------------------------------------
 
-local function WipeTable(t)
-    for k in pairs(t) do
-        t[k] = nil
-    end
-end
-
 local function AddItem(itemID, setName)
     if not itemID or itemID == 0 then return end
     if not itemSets[itemID] then
@@ -119,7 +113,7 @@ end
 -------------------------------------------------
 
 local function RebuildAll()
-    WipeTable(itemSets)
+    wipe(itemSets)
 
     if hasItemRack then
         ScanItemRack()
@@ -131,9 +125,11 @@ local function RebuildAll()
         ScanBlizzardSets()
     end
 
-    -- Prune stale set protection exceptions
+    -- Prune stale set protection exceptions. Skipped while no set data has loaded
+    -- (early in login the sources can still be empty), or every exception the
+    -- user made would be wiped.
     local Database = ns:GetModule("Database")
-    if Database then
+    if Database and next(itemSets) then
         Database:PruneSetProtectionExceptions(function(itemID)
             return itemSets[itemID] ~= nil
         end)
@@ -158,14 +154,21 @@ function EquipmentSets:IsInSet(itemID)
     return itemSets[itemID] ~= nil
 end
 
-function EquipmentSets:GetSetNames(itemID)
-    if not itemID or not itemSets[itemID] then return nil end
+function EquipmentSets:IsInNamedSet(itemID, setName)
+    local sets = itemID and itemSets[itemID]
+    return sets ~= nil and sets[setName] == true
+end
 
-    local names = {}
-    for name in pairs(itemSets[itemID]) do
-        names[#names + 1] = name
+-- The set an item is filed under when it belongs to several: the alphabetically
+-- first name, so the choice is stable. Builds no table (runs on every item draw).
+function EquipmentSets:GetPrimarySetName(itemID)
+    local sets = itemID and itemSets[itemID]
+    if not sets then return nil end
+    local first
+    for name in pairs(sets) do
+        if not first or name < first then first = name end
     end
-    return names
+    return first
 end
 
 function EquipmentSets:GetAllSetNames()
@@ -210,19 +213,6 @@ local function InitItemRack()
 end
 
 -------------------------------------------------
--- Helper: check addon loaded (Classic vs Retail API)
--------------------------------------------------
-
-local function CheckAddonLoaded(name)
-    if C_AddOns and C_AddOns.IsAddOnLoaded then
-        return C_AddOns.IsAddOnLoaded(name)
-    elseif IsAddOnLoaded then
-        return IsAddOnLoaded(name)
-    end
-    return false
-end
-
--------------------------------------------------
 -- Event registration
 -------------------------------------------------
 
@@ -252,13 +242,14 @@ Events:Register("ADDON_LOADED", function(event, loadedAddon)
     end
 end, EquipmentSets)
 
--- On login, check if addons loaded before us (missed their ADDON_LOADED)
+-- On login, check if addons loaded before us (missed their ADDON_LOADED).
+-- ns.IsAddOnLoaded (Compatibility/API.lua) prefers C_AddOns: Forever has no global.
 Events:OnPlayerLogin(function()
-    if CheckAddonLoaded("ItemRack") and not hasItemRack then
+    if ns.IsAddOnLoaded("ItemRack") and not hasItemRack then
         InitItemRack()
     end
 
-    if CheckAddonLoaded("Outfitter") and not hasOutfitter then
+    if ns.IsAddOnLoaded("Outfitter") and not hasOutfitter then
         if Outfitter_IsInitialized and Outfitter_IsInitialized() then
             InitOutfitter()
         elseif Outfitter_RegisterOutfitEvent then

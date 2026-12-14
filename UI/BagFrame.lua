@@ -3077,10 +3077,12 @@ function BagFrame:TransferMatchedItems()
         end
     end
 
+    local BagStacks = ns:GetModule("BagStacks")
     for bagID, bagData in pairs(bags) do
         if bagData.slots then
             for slot, itemData in pairs(bagData.slots) do
-                if itemData and itemData.itemID and SearchBar:ItemMatchesFilters(frame, itemData) then
+                if itemData and itemData.itemID and SearchBar:ItemMatchesFilters(frame, itemData)
+                    and BagStacks:IsSlotReadyToMove(bagID, slot, itemData.itemID) then
                     C_Container.UseContainerItem(bagID, slot, nil, bankType)
                 end
             end
@@ -3532,17 +3534,13 @@ local function AutoVendorJunk()
 
     local totalPrice = 0
     local itemsSold = 0
-    local EquipSets = ns:GetModule("EquipmentSets")
-    local autoLockSets = Database:GetSetting("autoLockSetItems")
-
     -- BAG_IDS, not PLAYER_BAG_MIN..PLAYER_BAG_MAX: that range stops at 4 and so skips
     -- the Retail reagent bag (5), which lives in its own Constants.REAGENT_BAG.
     for _, bagID in ipairs(Constants.BAG_IDS) do
         local numSlots = C_Container.GetContainerNumSlots(bagID)
         for slot = 1, numSlots do
             local itemInfo = C_Container.GetContainerItemInfo(bagID, slot)
-            if itemInfo and not Database:IsItemLocked(itemInfo.itemID)
-                and not (autoLockSets and EquipSets and EquipSets:IsInSet(itemInfo.itemID)) then
+            if itemInfo and not Database:IsItemProtected(itemInfo.itemID) then
                 -- Prefer the scanner's full itemData (rich fields for rule
                 -- evaluation); fall back to a minimal inline build if the
                 -- cache is missing or stale for this slot. itemOverrides

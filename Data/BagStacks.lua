@@ -5,6 +5,7 @@
 --     someone else, so both shortcuts honour the same exclusions
 --   * GetBulkTarget — which shortcut a Shift+Right-Click would run right now,
 --     so the click intercept and the tooltip hint can never disagree
+--   * IsSlotReadyToMove — used by the search bar's Transfer button (bags and bank)
 
 local addonName, ns = ...
 
@@ -17,16 +18,21 @@ local Database = ns:GetModule("Database")
 local C_Container_GetContainerNumSlots = C_Container.GetContainerNumSlots
 local C_Container_GetContainerItemInfo = C_Container.GetContainerItemInfo
 
+-- True when the slot still holds itemID and isn't mid-move. Transfers work from the
+-- last scan, which a second click before the rescan would otherwise trust: the slot
+-- may by then hold another item, or the same one already on its way.
+function BagStacks:IsSlotReadyToMove(bagID, slot, itemID)
+    local info = C_Container_GetContainerItemInfo(bagID, slot)
+    return info ~= nil and info.itemID == itemID and not info.isLocked
+end
+
 -- Returns { { bagID, slot, count }, ... } in bag order. Mirrors the exclusion
--- rules used by AutoVendorJunk (UI/BagFrame.lua): the client's item lock, the
--- addon's own item locks and equipment-set protection are all honoured, and
+-- rules used by AutoVendorJunk (UI/BagFrame.lua): the client's item lock and the
+-- addon's protection (Database:IsItemProtected) are both honoured, and
 -- soulbound stacks are skipped where the client reports them.
 function BagStacks:CollectTransferable(itemID)
     local stacks = {}
     if not itemID then return stacks end
-
-    local EquipSets = ns:GetModule("EquipmentSets")
-    local autoLockSets = Database:GetSetting("autoLockSetItems")
 
     -- BAG_IDS, not PLAYER_BAG_MIN..PLAYER_BAG_MAX: that range stops at 4 and so skips
     -- the Retail reagent bag (5), which lives in its own Constants.REAGENT_BAG. The
@@ -41,8 +47,7 @@ function BagStacks:CollectTransferable(itemID)
             if info and info.itemID == itemID
                 and not info.isLocked
                 and not info.isBound
-                and not Database:IsItemLocked(info.itemID)
-                and not (autoLockSets and EquipSets and EquipSets:IsInSet(info.itemID)) then
+                and not Database:IsItemProtected(info.itemID) then
                 stacks[#stacks + 1] = {
                     bagID = bagID,
                     slot = slot,

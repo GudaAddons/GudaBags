@@ -498,6 +498,18 @@ function Database:ToggleSetProtectionException(itemID)
     end
 end
 
+-- The one "is this item protected" check (lock icon, sell/disenchant blocks, auto-sell
+-- junk, bulk mail/trade): a manual lock, or an equipment set item the user hasn't
+-- unlocked while set protection is on.
+function Database:IsItemProtected(itemID)
+    if not itemID then return false end
+    if self:IsItemLocked(itemID) then return true end
+    if not self:GetSetting("autoLockSetItems") then return false end
+    local EquipSets = ns:GetModule("EquipmentSets")
+    return EquipSets ~= nil and EquipSets:IsInSet(itemID)
+        and not self:IsSetProtectionException(itemID)
+end
+
 function Database:PruneSetProtectionExceptions(isInSetFunc)
     if not GudaBags_CharDB or not GudaBags_CharDB.setProtectionExceptions then return end
     for itemID in pairs(GudaBags_CharDB.setProtectionExceptions) do

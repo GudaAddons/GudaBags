@@ -61,8 +61,7 @@ local function Refuses(situation, itemData, bagID, slot)
         return AuctionSell and not AuctionSell:IsAuctionable(itemData, bagID, slot) or false
     elseif situation == "merchant" then
         if itemData.hasNoValue then return true end
-        local ItemButton = ns:GetModule("ItemButton")
-        return ItemButton and ItemButton:IsItemProtected(itemData.itemID) or false
+        return ns:GetModule("Database"):IsItemProtected(itemData.itemID)
     elseif situation == "mail" then
         return itemData.isBound and not IsAccountBound(itemData, bagID, slot) or false
     elseif situation == "trade" then

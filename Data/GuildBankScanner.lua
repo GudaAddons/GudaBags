@@ -602,7 +602,6 @@ end, GuildBankScanner)
 -- Also try to hook immediately if addon is already loaded
 -- ns.IsAddOnLoaded, not the bare global: WoW: Forever only has
 -- C_AddOns.IsAddOnLoaded, so the global guard would skip this hook there.
--- Data/EquipmentSets.lua:217 already prefers C_AddOns the same way.
 if ns.IsAddOnLoaded and ns.IsAddOnLoaded("Blizzard_GuildBankUI") then
     HookBlizzardGuildBankFrame()
 end

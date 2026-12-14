@@ -346,6 +346,22 @@ end
 -- whiteItemsJunk feeds the isJunk rule, so a toggle invalidates cached verdicts
 local cachedWhiteItemsJunk = nil
 
+local EQUIP_SET_PREFIX = "EquipSet:"
+
+-- The equipment-set category an item belongs to: its primary set's (see
+-- EquipmentSets:GetPrimarySetName). Returns catId, catDef; nil when the item is in
+-- no set or the set has no category (showEquipSetCategories off). Shared by
+-- CategorizeItem and the item button's set mark.
+function CategoryManager:GetItemSetCategory(itemID)
+    local EquipmentSets = ns:GetModule("EquipmentSets")
+    local setName = EquipmentSets and EquipmentSets:GetPrimarySetName(itemID)
+    if not setName then return nil end
+    local catId = EQUIP_SET_PREFIX .. setName
+    local catDef = self:GetCategory(catId)
+    if not catDef then return nil end
+    return catId, catDef
+end
+
 function CategoryManager:CategorizeItem(itemData, bagID, slotID, isOtherChar)
     if itemData and itemData.itemID then
         local categories = self:GetCategories()
@@ -378,17 +394,9 @@ function CategoryManager:CategorizeItem(itemData, bagID, slotID, isOtherChar)
     if itemData and itemData.itemID then
         local Database = ns:GetModule("Database")
         if Database and Database:GetSetting("showEquipSetCategories") then
-            local EquipmentSets = ns:GetModule("EquipmentSets")
-            if EquipmentSets and EquipmentSets:IsInSet(itemData.itemID) then
-                local setNames = EquipmentSets:GetSetNames(itemData.itemID)
-                if setNames and #setNames > 0 then
-                    table.sort(setNames)
-                    local catId = "EquipSet:" .. setNames[1]
-                    local catDef = self:GetCategory(catId)
-                    if catDef and catDef.enabled then
-                        return catId
-                    end
-                end
+            local catId, catDef = self:GetItemSetCategory(itemData.itemID)
+            if catDef and catDef.enabled then
+                return catId
             end
         end
     end
@@ -487,7 +495,7 @@ function CategoryManager:SyncEquipmentSetCategories()
     if showSetting and EquipmentSets then
         local names = EquipmentSets:GetAllSetNames()
         for _, name in ipairs(names) do
-            activeSetIds["EquipSet:" .. name] = true
+            activeSetIds[EQUIP_SET_PREFIX .. name] = true
         end
     end
 
@@ -525,7 +533,7 @@ function CategoryManager:SyncEquipmentSetCategories()
     -- Add new equipment set categories
     for catId in pairs(activeSetIds) do
         if not categories.definitions[catId] then
-            local setName = catId:sub(10)
+            local setName = catId:sub(#EQUIP_SET_PREFIX + 1)
             local saved = categories.savedEquipSetProps and categories.savedEquipSetProps[catId]
             local restoredEnabled = true
             if saved and saved.enabled ~= nil then

@@ -13,7 +13,7 @@ local ITEM, OTHER = 2589, 2592  -- two cloth itemIDs
 
 -- Simulated world -----------------------------------------------------------
 local bags, trade, pendingTrade, cursor, printed
-local settings = {tradeBulkAdd = true, autoLockSetItems = false}
+local settings = {tradeBulkAdd = true}
 local lockedItems = {}
 local inCombat = false
 local tradeShown = true
@@ -91,9 +91,8 @@ ns.GetItemInfo = function() return "Cloth" end
 function ns:Print(msg) printed[#printed + 1] = msg end
 ns:RegisterModule("Database", {
     GetSetting = function(_, key) return settings[key] end,
-    IsItemLocked = function(_, itemID) return lockedItems[itemID] or false end,
+    IsItemProtected = function(_, itemID) return lockedItems[itemID] or false end,
 })
-ns:RegisterModule("EquipmentSets", {IsInSet = function() return false end})
 ns:RegisterModule("MailBulkSend", {HINT_KEY = "HINT_MAIL_BULK", CanStart = function() return mailOpen end})
 
 LoadFile("Data/BagStacks.lua")

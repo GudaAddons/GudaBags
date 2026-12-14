@@ -24,10 +24,11 @@ local function Fire(event, ...)
 end
 
 local settings = {fadeSituationalItems = true}
-ns:RegisterModule("Database", {GetSetting = function(_, key) return settings[key] end})
-
 local protected = {}
-ns:RegisterModule("ItemButton", {IsItemProtected = function(_, itemID) return protected[itemID] or false end})
+ns:RegisterModule("Database", {
+    GetSetting = function(_, key) return settings[key] end,
+    IsItemProtected = function(_, itemID) return protected[itemID] or false end,
+})
 
 -- Tooltip lines per bag:slot, and the scans made
 local tooltipLines, scans = {}, 0

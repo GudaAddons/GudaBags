@@ -150,8 +150,7 @@ local function GetTooltipText(targetType)
         local isOn = TrackedBar and currentItemID and TrackedBar:IsTracked(currentItemID)
         return isOn and L["TOOLTIP_FLYOUT_TRACK_ON"] or L["TOOLTIP_FLYOUT_TRACK_OFF"]
     elseif targetType == "lock" then
-        local ItemButton = ns:GetModule("ItemButton")
-        local isOn = ItemButton and currentItemID and ItemButton:IsItemProtected(currentItemID)
+        local isOn = currentItemID and ns:GetModule("Database"):IsItemProtected(currentItemID)
         return isOn and L["TOOLTIP_FLYOUT_LOCK_ON"] or L["TOOLTIP_FLYOUT_LOCK_OFF"]
     elseif targetType == "pin" then
         local Database = ns:GetModule("Database")
@@ -278,8 +277,7 @@ UpdateButtonState = function()
     end
 
     tint("track", TrackedBar and currentItemID and TrackedBar:IsTracked(currentItemID))
-    local ItemButton = ns:GetModule("ItemButton")
-    tint("lock",  ItemButton and currentItemID and ItemButton:IsItemProtected(currentItemID))
+    tint("lock",  Database and currentItemID and Database:IsItemProtected(currentItemID))
     tint("pin",   Database and currentBagID and currentSlot and Database:IsPinnedSlot(currentBagID, currentSlot))
     tint("junk",  Database and currentItemID and Database:IsItemMarkedJunk(currentItemID))
 end
