@@ -25,6 +25,18 @@ C_EquipmentSet = {
 }
 ns.IsAddOnLoaded = function() return false end
 
+-- Equip location per itemID, as the client's instant lookup reports it
+local EQUIP_LOC = {
+    [100] = "INVTYPE_CHEST", [101] = "INVTYPE_HEAD", [102] = "INVTYPE_FINGER",
+    [14047] = "",                    -- Runecloth
+    [18945] = "",                    -- Dark Iron Residue
+    [200] = "INVTYPE_BAG",           -- a pouch
+}
+ns.GetItemInfoInstant = function(id)
+    if not EQUIP_LOC[id] then return nil end
+    return id, "t", "s", EQUIP_LOC[id]
+end
+
 -- Database with only what IsItemProtected and the prune read
 local settings = {autoLockSetItems = true}
 local locked, exceptions, pruned = {}, {}, 0
@@ -53,9 +65,17 @@ exceptions[100] = true
 for _, fn in ipairs(loginFns) do fn() end
 T.check("an empty rebuild does not wipe the player's exceptions", exceptions[100] == true)
 
+-- Healer's list also names what Forever can report right after a bank move: a
+-- non-gear item and a bag in a set piece's old spot, plus -1 for an empty slot.
 sets[1] = {name = "Tank", items = {100, 101}}
-sets[2] = {name = "Healer", items = {100, 102}}
+sets[2] = {name = "Healer", items = {100, 102, 18945, 200, -1, 999}}
 handlers.EQUIPMENT_SETS_CHANGED()
+
+print("Non-gear in a set list:")
+T.check("Dark Iron Residue is not a set item", not EquipmentSets:IsInSet(18945))
+T.check("a bag is not a set item", not EquipmentSets:IsInSet(200))
+T.check("-1 (empty slot) is not a set item", not EquipmentSets:IsInSet(-1))
+T.check("an item the client doesn't know yet is kept", EquipmentSets:IsInSet(999))
 
 print("Set lookups:")
 T.check("set item is in a set", EquipmentSets:IsInSet(101))

@@ -17,8 +17,29 @@ local hasBlizzardSets = false
 -- Rebuild helpers
 -------------------------------------------------
 
+-- Equip locations that can never be part of an equipment set: bags (Blackmaw Pouch)
+-- and quivers sit in bag slots, the rest aren't equippable at all.
+local NOT_A_GEAR_SLOT = {
+    [""] = true,
+    INVTYPE_NON_EQUIP = true,
+    INVTYPE_NON_EQUIP_IGNORE = true,
+    INVTYPE_BAG = true,
+    INVTYPE_QUIVER = true,
+}
+
+-- A set source can hand back an item that isn't gear: WoW Forever resolves a set
+-- from where its pieces were last seen, so right after set pieces move between
+-- bank and bags the reported list can briefly name whatever now sits in one of
+-- those spots (Dark Iron Residue, runecloth, a quest item). Such an item must
+-- never be treated as a set item. An item the client doesn't know yet (no info)
+-- is kept, so a real set piece is never dropped.
+local function CanBeSetItem(itemID)
+    local _, _, _, equipLoc = ns.GetItemInfoInstant(itemID)
+    return equipLoc == nil or not NOT_A_GEAR_SLOT[equipLoc]
+end
+
 local function AddItem(itemID, setName)
-    if not itemID or itemID == 0 then return end
+    if not itemID or itemID <= 0 or not CanBeSetItem(itemID) then return end
     if not itemSets[itemID] then
         itemSets[itemID] = {}
     end
@@ -44,9 +65,7 @@ local function ScanItemRack()
                 elseif type(itemRef) == "string" then
                     itemID = tonumber(itemRef:match("^(%d+)"))
                 end
-                if itemID and itemID > 0 then
-                    AddItem(itemID, setName)
-                end
+                AddItem(itemID, setName)
             end
         end
     end
@@ -71,10 +90,7 @@ local function ScanOutfitter()
                 if items then
                     for _, item in pairs(items) do
                         if item and item.Code then
-                            local code = tonumber(item.Code)
-                            if code and code > 0 then
-                                AddItem(code, name)
-                            end
+                            AddItem(tonumber(item.Code), name)
                         end
                     end
                 end
@@ -99,9 +115,7 @@ local function ScanBlizzardSets()
             local itemIDs = C_EquipmentSet.GetItemIDs(setID)
             if itemIDs then
                 for _, itemID in pairs(itemIDs) do
-                    if itemID and itemID > 0 then
-                        AddItem(itemID, name)
-                    end
+                    AddItem(itemID, name)  -- skips -1 (empty slot) and non-gear
                 end
             end
         end
