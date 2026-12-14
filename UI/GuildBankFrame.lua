@@ -650,6 +650,16 @@ function GuildBankFrame:RefreshPurchasePrompt()
         frame.purchasePrompt:Show()
     end
 
+    -- Keep the window's size so selecting the purchase tab doesn't make it jump; only
+    -- grow it if the prompt wouldn't fit. With no tabs there's no layout to keep.
+    local minWidth = Constants.FRAME.GUILD_BANK_MIN_WIDTH + 150  -- prompt text is wide
+    local minHeight = Constants.FRAME.GUILD_BANK_MIN_HEIGHT
+    if numTabs == 0 then
+        frame:SetSize(minWidth, minHeight)
+    else
+        frame:SetSize(math.max(frame:GetWidth(), minWidth), math.max(frame:GetHeight(), minHeight))
+    end
+
     GuildBankFooter:UpdateSlotInfo(0, 0)
 end
 
@@ -1155,57 +1165,13 @@ function GuildBankFrame:Refresh()
     if isGuildBankOpen and (numTabs == 0 or showingPurchasePrompt) then
         ns:Debug("  Showing purchase prompt")
         ReleaseAllGuildBankItems()
-        frame.container:Hide()
-        frame.emptyMessage:Hide()
-        SetScrolling(false)
 
         -- Only hide side tabs if no tabs exist at all
         if numTabs == 0 then
             self:HideSideTabs()
         end
 
-        -- Update purchase prompt content
-        if frame.purchasePrompt then
-            -- Update tabs count text
-            frame.purchasePrompt.tabsText:SetText(string.format(
-                ns.L["GUILD_BANK_TABS_PURCHASED"] or "(%d/%d tabs purchased)",
-                numTabs,
-                Constants.GUILD_BANK_MAX_TABS or 6
-            ))
-
-            -- Update cost display
-            if tabCost > 0 then
-                -- Format cost as gold
-                local gold = math.floor(tabCost / 10000)
-                local GOLD_ICON = "|TInterface\\MoneyFrame\\UI-GoldIcon:12|t"
-                frame.purchasePrompt.costValue:SetText(gold .. GOLD_ICON)
-
-                -- Check if player has enough gold
-                local playerMoney = GetMoney and GetMoney() or 0
-
-                -- Show purchase button, hide no permission text
-                frame.purchasePrompt.purchaseBtn:Show()
-                frame.purchasePrompt.noPermText:Hide()
-
-                -- Enable/disable button based on player gold
-                if playerMoney >= tabCost then
-                    frame.purchasePrompt.purchaseBtn:Enable()
-                else
-                    frame.purchasePrompt.purchaseBtn:Disable()
-                end
-            else
-                -- Player can't purchase (no permission or all tabs bought)
-                frame.purchasePrompt.costValue:SetText("-")
-                frame.purchasePrompt.purchaseBtn:Hide()
-                frame.purchasePrompt.noPermText:Show()
-            end
-
-            frame.purchasePrompt:Show()
-        end
-
-        -- Fixed size for purchase prompt (slightly wider for prompt text)
-        frame:SetSize(Constants.FRAME.GUILD_BANK_MIN_WIDTH + 150, Constants.FRAME.GUILD_BANK_MIN_HEIGHT)
-        GuildBankFooter:UpdateSlotInfo(0, 0)
+        self:RefreshPurchasePrompt()
         return
     end
 
