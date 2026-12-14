@@ -112,7 +112,11 @@ end
 -- Full rebuild from all sources
 -------------------------------------------------
 
-local function RebuildAll()
+-- prune: drop the player's per-item set exceptions for items no longer in any set.
+-- Only when a set was actually changed: on login and on a source's first load the
+-- other sources may not have loaded yet (Outfitter waits for its own init), and a
+-- partial list would wipe exceptions for items in the missing sources.
+local function RebuildAll(prune)
     wipe(itemSets)
 
     if hasItemRack then
@@ -125,11 +129,9 @@ local function RebuildAll()
         ScanBlizzardSets()
     end
 
-    -- Prune stale set protection exceptions. Skipped while no set data has loaded
-    -- (early in login the sources can still be empty), or every exception the
-    -- user made would be wiped.
+    -- Also skipped while no set data has loaded at all, or every exception would go
     local Database = ns:GetModule("Database")
-    if Database and next(itemSets) then
+    if prune and Database and next(itemSets) then
         Database:PruneSetProtectionExceptions(function(itemID)
             return itemSets[itemID] ~= nil
         end)
@@ -196,12 +198,14 @@ local function InitOutfitter()
 
     RebuildAll()
 
-    -- Listen for Outfitter's own change events
+    -- Listen for Outfitter's own change events (Outfitter passes its own arguments,
+    -- so RebuildAll is wrapped rather than handed over directly)
     if Outfitter_RegisterOutfitEvent then
-        Outfitter_RegisterOutfitEvent("ADD_OUTFIT", RebuildAll)
-        Outfitter_RegisterOutfitEvent("DELETE_OUTFIT", RebuildAll)
-        Outfitter_RegisterOutfitEvent("EDIT_OUTFIT", RebuildAll)
-        Outfitter_RegisterOutfitEvent("DID_RENAME_OUTFIT", RebuildAll)
+        local function OnOutfitChanged() RebuildAll(true) end
+        Outfitter_RegisterOutfitEvent("ADD_OUTFIT", OnOutfitChanged)
+        Outfitter_RegisterOutfitEvent("DELETE_OUTFIT", OnOutfitChanged)
+        Outfitter_RegisterOutfitEvent("EDIT_OUTFIT", OnOutfitChanged)
+        Outfitter_RegisterOutfitEvent("DID_RENAME_OUTFIT", OnOutfitChanged)
     end
 end
 
@@ -221,7 +225,7 @@ if C_EquipmentSet and C_EquipmentSet.GetEquipmentSetIDs then
     hasBlizzardSets = true
 
     Events:Register("EQUIPMENT_SETS_CHANGED", function()
-        RebuildAll()
+        RebuildAll(true)
     end, EquipmentSets)
 end
 
@@ -243,13 +247,18 @@ Events:Register("ADDON_LOADED", function(event, loadedAddon)
 end, EquipmentSets)
 
 -- On login, check if addons loaded before us (missed their ADDON_LOADED).
--- ns.IsAddOnLoaded (Compatibility/API.lua) prefers C_AddOns: Forever has no global.
+-- ns.IsAddOnLoaded (Compatibility/API.lua) is the global or, on clients without
+-- it (Forever), C_AddOns.IsAddOnLoaded; nil only if neither exists.
+local function IsLoaded(name)
+    return ns.IsAddOnLoaded ~= nil and ns.IsAddOnLoaded(name) or false
+end
+
 Events:OnPlayerLogin(function()
-    if ns.IsAddOnLoaded("ItemRack") and not hasItemRack then
+    if IsLoaded("ItemRack") and not hasItemRack then
         InitItemRack()
     end
 
-    if ns.IsAddOnLoaded("Outfitter") and not hasOutfitter then
+    if IsLoaded("Outfitter") and not hasOutfitter then
         if Outfitter_IsInitialized and Outfitter_IsInitialized() then
             InitOutfitter()
         elseif Outfitter_RegisterOutfitEvent then

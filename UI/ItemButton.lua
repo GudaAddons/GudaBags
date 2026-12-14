@@ -220,7 +220,6 @@ local function ResolveButtonIcon(itemData)
     return UNRESOLVED_ICON
 end
 
-
 -- Protect locked items from disenchant/milling/prospecting without tainting secure click chain
 -- Uses overlay frames on protected buttons that eat clicks while spell targeting is active
 local spellTargetingActive = false
@@ -2209,6 +2208,17 @@ function ItemButton:IsGlobalCooldown(start, duration)
     return IsGlobalCooldown(start, duration)
 end
 
+-- Modules the item mark reads on every draw. Looked up once, on first use: both
+-- load after this file.
+local markCategoryManager, markEquipmentSets
+local function GetMarkModules()
+    if not markCategoryManager then
+        markCategoryManager = ns:GetModule("CategoryManager")
+        markEquipmentSets = ns:GetModule("EquipmentSets")
+    end
+    return markCategoryManager, markEquipmentSets
+end
+
 -- Cached settings for batch updates (set by SetItemBatch or refreshed on demand)
 local cachedSettings = nil
 local cachedSettingsFrame = 0  -- Frame number when cached
@@ -2227,6 +2237,7 @@ local function GetCachedSettings()
             markUnusableItems = Database:GetSetting("markUnusableItems"),
             markCombatGear = Database:GetSetting("markCombatGear"),
             markEquipmentSets = Database:GetSetting("markEquipmentSets"),
+            showEquipSetCategories = Database:GetSetting("showEquipSetCategories"),
             showItemLevel = Database:GetSetting("showItemLevel"),
             showCharges = Database:GetSetting("showCharges"),
             showBoeLabel = Database:GetSetting("showBoeLabel"),
@@ -2364,6 +2375,11 @@ function ItemButton:SetItem(button, itemData, size, isReadOnly)
     if button.craftingQualityIcon then button.craftingQualityIcon:Hide() end
     if button.pinIcon then button.pinIcon:Hide() end
     if button.pinIconShadow then button.pinIconShadow:Hide() end
+
+    -- A lock only the button knows about carries over while it keeps the same slot
+    local prev = button.itemData
+    local carriedLock = button.slotLocked and prev ~= nil and itemData ~= nil
+        and prev.bagID == itemData.bagID and prev.slot == itemData.slot or false
 
     button.itemData = itemData
     button.isReadOnly = isReadOnly or false
@@ -2504,20 +2520,19 @@ function ItemButton:SetItem(button, itemData, size, isReadOnly)
         -- claims locked, verify against the live API for real container items so a
         -- stale lock doesn't leave the slot greyed. Guild-bank and cached/read-only
         -- views keep the snapshot value (the live container API doesn't apply).
-        local isLocked = itemData.locked
+        -- carriedLock: a lock UpdateLockForItem saw after the last scan (an item
+        -- picked up onto the cursor fires no BAG_UPDATE), kept across a redraw.
+        -- Nothing is written back into the scanner's record: mid-move the live slot
+        -- can hold a different item than that record describes.
+        local isLocked = itemData.locked or carriedLock
         if isLocked and not isReadOnly and not itemData.isGuildBank
             and itemData.bagID and itemData.slot then
             local liveInfo = C_Container.GetContainerItemInfo(itemData.bagID, itemData.slot)
             if liveInfo then
                 isLocked = liveInfo.isLocked or false
-                -- Write back so the (shared) scanner snapshot stops reporting a
-                -- stale lock and future refreshes skip this live re-check.
-                itemData.locked = isLocked
             end
         end
 
-        -- Kept on the button: UpdateLockForItem changes it between scans, and the
-        -- scanner's record may by then describe a different item.
         button.slotLocked = isLocked or false
         if isLocked then
             button.lockOverlay:Show()
@@ -2593,14 +2608,13 @@ function ItemButton:SetItem(button, itemData, size, isReadOnly)
         if button.equipSetIcon then
             local markIcon = nil
 
-            local CategoryManager = ns:GetModule("CategoryManager")
+            local CategoryManager, EquipSets = GetMarkModules()
 
             -- Equipment set mark (higher priority): decided by the item itself. The
-            -- set's category (when set categories are on) can override the icon.
-            if settings.markEquipmentSets and itemData.itemID then
-                local EquipSets = ns:GetModule("EquipmentSets")
-                if EquipSets and EquipSets:IsInSet(itemData.itemID) then
-                    markIcon = "Interface\\AddOns\\GudaBags\\Assets\\equipment.png"
+            -- set's category (only exists while set categories are on) can override the icon.
+            if settings.markEquipmentSets and itemData.itemID and EquipSets:IsInSet(itemData.itemID) then
+                markIcon = "Interface\\AddOns\\GudaBags\\Assets\\equipment.png"
+                if settings.showEquipSetCategories then
                     local _, setDef = CategoryManager:GetItemSetCategory(itemData.itemID)
                     if setDef and setDef.categoryMark then
                         markIcon = setDef.categoryMark
@@ -3527,7 +3541,7 @@ if Events then
             or key == "grayoutJunk" or key == "equipmentBorders"
             or key == "otherBorders" or key == "markUnusableItems"
             or key == "markCombatGear" or key == "markEquipmentSets"
-            or key == "showItemLevel" or key == "showCharges"
+            or key == "showEquipSetCategories" or key == "showItemLevel" or key == "showCharges"
             or key == "showBoeLabel" or key == "showBoaLabel"
             or key == "markCosmeticItems" then
             ItemButton:InvalidateSettingsCache()

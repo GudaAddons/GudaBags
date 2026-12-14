@@ -348,15 +348,26 @@ local cachedWhiteItemsJunk = nil
 
 local EQUIP_SET_PREFIX = "EquipSet:"
 
+-- setName -> "EquipSet:<setName>", built once per set (the item mark asks per draw)
+local setCategoryIds = {}
+
+function CategoryManager:GetSetCategoryId(setName)
+    local catId = setCategoryIds[setName]
+    if not catId then
+        catId = EQUIP_SET_PREFIX .. setName
+        setCategoryIds[setName] = catId
+    end
+    return catId
+end
+
 -- The equipment-set category an item belongs to: its primary set's (see
 -- EquipmentSets:GetPrimarySetName). Returns catId, catDef; nil when the item is in
 -- no set or the set has no category (showEquipSetCategories off). Shared by
 -- CategorizeItem and the item button's set mark.
 function CategoryManager:GetItemSetCategory(itemID)
-    local EquipmentSets = ns:GetModule("EquipmentSets")
-    local setName = EquipmentSets and EquipmentSets:GetPrimarySetName(itemID)
+    local setName = ns:GetModule("EquipmentSets"):GetPrimarySetName(itemID)
     if not setName then return nil end
-    local catId = EQUIP_SET_PREFIX .. setName
+    local catId = self:GetSetCategoryId(setName)
     local catDef = self:GetCategory(catId)
     if not catDef then return nil end
     return catId, catDef
@@ -495,7 +506,7 @@ function CategoryManager:SyncEquipmentSetCategories()
     if showSetting and EquipmentSets then
         local names = EquipmentSets:GetAllSetNames()
         for _, name in ipairs(names) do
-            activeSetIds[EQUIP_SET_PREFIX .. name] = true
+            activeSetIds[self:GetSetCategoryId(name)] = true
         end
     end
 

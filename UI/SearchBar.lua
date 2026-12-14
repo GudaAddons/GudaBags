@@ -1224,7 +1224,7 @@ local function CreateEquipSetDropdown()
         local markBySet = {}
         if catDefs and catDefs.definitions then
             for _, setName in ipairs(setNames) do
-                local def = catDefs.definitions["EquipSet:" .. setName]
+                local def = catDefs.definitions[CategoryManager:GetSetCategoryId(setName)]
                 if def and def.categoryMark then
                     markBySet[setName] = def.categoryMark
                 end
