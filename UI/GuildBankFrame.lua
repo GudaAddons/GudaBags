@@ -113,14 +113,17 @@ end
 -- Frame Position
 -------------------------------------------------
 
+-- Always saved as the top-left corner, the anchor LayoutFrame keeps across resizes,
+-- so the restored position survives the first Refresh after a reload.
 local function SaveFramePosition()
     if not frame then return end
 
-    local point, _, relativePoint, x, y = frame:GetPoint()
-    Database:SetSetting("guildBankFramePoint", point)
-    Database:SetSetting("guildBankFrameRelativePoint", relativePoint)
-    Database:SetSetting("guildBankFrameX", x)
-    Database:SetSetting("guildBankFrameY", y)
+    local left, top = frame:GetLeft(), frame:GetTop()
+    if not (left and top) then return end
+    Database:SetSetting("guildBankFramePoint", "TOPLEFT")
+    Database:SetSetting("guildBankFrameRelativePoint", "BOTTOMLEFT")
+    Database:SetSetting("guildBankFrameX", left)
+    Database:SetSetting("guildBankFrameY", top)
 end
 
 local function RestoreFramePosition()
@@ -624,16 +627,22 @@ end
 
 -- Sizes the window and fits the scroll area (which the item grid, purchase prompt and
 -- empty message all fill) between the chrome, leaving scrollbarWidth on the right.
--- Pins the top edge: the frame is CENTER-anchored, so a height change would otherwise
--- grow/shrink symmetrically and move the top, very visible switching All Tabs <->
--- a single tab. Re-anchoring by TOPLEFT makes it grow only down and right.
+-- Pins the top edge so a resize grows only down and right (otherwise very visible
+-- switching All Tabs <-> a single tab). A TOPLEFT anchor already does that, so the
+-- on-screen rect is read only to convert any other anchor (the CENTER default, a
+-- position saved by an older version). Reading it every time was the bug: the first
+-- Refresh after a reload runs while the window is still hidden, and the rect there is
+-- the default CENTER one from before the saved position was applied, so pinning to it
+-- threw the saved position away.
 local function LayoutFrame(width, height, scrollbarWidth)
-    local prevTop, prevLeft = frame:GetTop(), frame:GetLeft()
-    frame:SetSize(width, height)
-    if prevTop and prevLeft then
-        frame:ClearAllPoints()
-        frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", prevLeft, prevTop)
+    if frame:GetPoint() ~= "TOPLEFT" then
+        local top, left = frame:GetTop(), frame:GetLeft()
+        if top and left then
+            frame:ClearAllPoints()
+            frame:SetPoint("TOPLEFT", UIParent, "BOTTOMLEFT", left, top)
+        end
     end
+    frame:SetSize(width, height)
 
     local topOffset, bottomOffset = GetScrollAreaInsets()
     frame.scrollFrame:ClearAllPoints()
