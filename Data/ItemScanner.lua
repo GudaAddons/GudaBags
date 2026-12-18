@@ -715,25 +715,17 @@ function ItemScanner:ScanSlot(bagID, slot)
     }
 end
 
+-- The stored bagData.bagType is what BagClassifier:GetBagTypeForBag reads back for
+-- a cached character, so it must be BagClassifier's answer, not a second copy of
+-- it: the copy that lived here had drifted (no reagent bag, no inventory-item
+-- fallback, and -1 hardcoded as the bank, which is the keyring on some clients).
+-- Resolved at call time because Data/ loads before UI/; the first scan runs at
+-- PLAYER_LOGIN, after every file has loaded, so the fallback is only a guard.
 function ItemScanner:GetBagType(bagID)
-    if bagID == 0 or bagID == -1 then
-        return "regular"
+    local BagClassifier = ns:GetModule("BagFrame.BagClassifier")
+    if BagClassifier then
+        return BagClassifier:GetBagType(bagID)
     end
-
-    local numFreeSlots, bagFamily = C_Container.GetContainerNumFreeSlots(bagID)
-    if bagFamily and bagFamily > 0 then
-        if bit.band(bagFamily, 1) ~= 0 then return "quiver" end
-        if bit.band(bagFamily, 2) ~= 0 then return "ammo" end
-        if bit.band(bagFamily, 4) ~= 0 then return "soul" end
-        if bit.band(bagFamily, 8) ~= 0 then return "leatherworking" end
-        if bit.band(bagFamily, 16) ~= 0 then return "inscription" end
-        if bit.band(bagFamily, 32) ~= 0 then return "herb" end
-        if bit.band(bagFamily, 64) ~= 0 then return "enchant" end
-        if bit.band(bagFamily, 128) ~= 0 then return "engineering" end
-        if bit.band(bagFamily, 512) ~= 0 then return "gem" end
-        if bit.band(bagFamily, 1024) ~= 0 then return "mining" end
-    end
-
     return "regular"
 end
 
@@ -787,10 +779,6 @@ function ItemScanner:ScanContainer(bagID)
     end
 
     return bagData
-end
-
-function ItemScanner:GetScanningTooltip()
-    return scanningTooltip
 end
 
 -- Clear tooltip cache when player stats change (affects usability)

@@ -9,16 +9,16 @@ local Database = ns:GetModule("Database")
 local Font = ns:GetModule("Font")
 local Theme = ns:GetModule("Theme")
 
-local DROPDOWN_WIDTH = 160
+local DEFAULT_WIDTH = 160
 local ROW_HEIGHT = 20
 local PADDING = 8
 local MAX_VISIBLE_ROWS = 10
 
-local function CreateDropdownFrame(frameName)
+local function CreateDropdownFrame(frameName, width)
     local f = CreateFrame("Frame", frameName, UIParent, "BackdropTemplate")
     f:SetFrameStrata("DIALOG")
     f:SetFrameLevel(200)
-    f:SetSize(DROPDOWN_WIDTH, 100)
+    f:SetSize(width, 100)
     f:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -58,7 +58,7 @@ local function CreateDropdownFrame(frameName)
     end
 
     local content = CreateFrame("Frame", nil, scrollFrame)
-    content:SetSize(DROPDOWN_WIDTH - PADDING * 2 - 20, 100)
+    content:SetSize(width - PADDING * 2 - 20, 100)
     scrollFrame:SetScrollChild(content)
     f.content = content
 
@@ -67,9 +67,9 @@ local function CreateDropdownFrame(frameName)
     return f
 end
 
-local function CreateRow(parent, index)
+local function CreateRow(parent, index, width, inlineLevel)
     local row = CreateFrame("Button", nil, parent)
-    row:SetSize(DROPDOWN_WIDTH - PADDING * 2 - 20, ROW_HEIGHT)
+    row:SetSize(width - PADDING * 2 - 20, ROW_HEIGHT)
     row:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -((index - 1) * ROW_HEIGHT))
 
     local highlight = row:CreateTexture(nil, "HIGHLIGHT")
@@ -85,8 +85,14 @@ local function CreateRow(parent, index)
 
     local statusText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     Font:Override(statusText)
-    statusText:SetPoint("RIGHT", row, "RIGHT", -4, 0)
-    statusText:SetJustifyH("RIGHT")
+    if inlineLevel then
+        -- The bag header's narrower list reads the level straight after the name
+        statusText:SetPoint("LEFT", nameText, "RIGHT", 2, 0)
+        statusText:SetTextColor(0.6, 0.6, 0.6)
+    else
+        statusText:SetPoint("RIGHT", row, "RIGHT", -4, 0)
+        statusText:SetJustifyH("RIGHT")
+    end
     row.statusText = statusText
 
     return row
@@ -118,14 +124,14 @@ local function PopulateDropdown(dropdown)
     end
 
     frame.scrollFrame:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -PADDING - scrollBarWidth, PADDING)
-    local rowWidth = DROPDOWN_WIDTH - PADDING * 2 - scrollBarWidth
+    local rowWidth = dropdown.width - PADDING * 2 - scrollBarWidth
 
     frame.content:SetHeight(contentHeight)
     frame.content:SetWidth(rowWidth)
     frame:SetHeight(visibleHeight + PADDING * 2)
 
     while #frame.rows < rowCount do
-        local row = CreateRow(frame.content, #frame.rows + 1)
+        local row = CreateRow(frame.content, #frame.rows + 1, dropdown.width, dropdown.inlineLevel)
         table.insert(frame.rows, row)
     end
 
@@ -181,8 +187,11 @@ local function PopulateDropdown(dropdown)
         row.nameText:SetText(namePrefix .. char.name)
         row.nameText:SetTextColor(r, g, b)
 
-        local hasData = dropdown.hasDataFunc(char.fullName)
-        if hasData then
+        -- Without a data check every listed character counts as having data
+        local hasData = not dropdown.hasDataFunc or dropdown.hasDataFunc(char.fullName)
+        if hasData and dropdown.inlineLevel then
+            row.statusText:SetText("(" .. char.level .. ")")
+        elseif hasData then
             row.statusText:SetText("|cff666666(" .. char.level .. ")|r")
         else
             row.statusText:SetText("|cff994444" .. L["NO_DATA"] .. "|r")
@@ -210,20 +219,24 @@ end
 
 -- Create a new character dropdown instance
 -- config.frameName: unique global frame name
--- config.hasDataFunc: function(fullName) -> bool, checks if character has data
+-- config.hasDataFunc: optional function(fullName) -> bool, checks if character has data
 -- config.getViewingCharacter: function() -> fullName or nil
+-- config.width: optional dropdown width (default DEFAULT_WIDTH)
+-- config.inlineLevel: optional, show the level right after the name instead of right-aligned
 function CharacterDropdown:Create(config)
     local dropdown = {
         frame = nil,
         frameName = config.frameName,
         hasDataFunc = config.hasDataFunc,
         getViewingCharacter = config.getViewingCharacter,
+        width = config.width or DEFAULT_WIDTH,
+        inlineLevel = config.inlineLevel,
         onCharacterSelected = nil,
     }
 
     function dropdown:Show(anchor)
         if not self.frame then
-            self.frame = CreateDropdownFrame(self.frameName)
+            self.frame = CreateDropdownFrame(self.frameName, self.width)
         end
         PopulateDropdown(self)
         self.frame:ClearAllPoints()
