@@ -2243,6 +2243,7 @@ local function GetCachedSettings()
             showBoeLabel = Database:GetSetting("showBoeLabel"),
             showBoaLabel = Database:GetSetting("showBoaLabel"),
             markCosmeticItems = Database:GetSetting("markCosmeticItems"),
+            markerIconScale = Database:GetSetting("markerIconScale"),
         }
         cachedSettingsFrame = currentFrame
     end
@@ -2273,11 +2274,57 @@ local function ApplyMasqueAfterSizing(button)
     end
 end
 
+-- Lock, pin and set-mark sizes were drawn for the default 37px button, so they
+-- shrank to specks on large buttons. They now follow the button size, times
+-- the player's own scale. At 37px and 100% this reproduces the original pixels.
+local MARKER_BASE_BUTTON = 37
+local math_floor, math_max = math.floor, math.max
+
+local function ScaleMarker(px, factor)
+    return math_max(1, math_floor(px * factor + 0.5))
+end
+
+local function ApplyMarkerSize(button, size)
+    if not button.userLockIcon then return end
+    local scale = GetCachedSettings().markerIconScale or 100
+    -- One number for (size, scale): the slider fires on every drag tick and
+    -- every SetItem lands here, so an unchanged button costs a single compare
+    local key = size * 1000 + scale
+    if button._markerKey == key then return end
+    button._markerKey = key
+
+    local f = (size / MARKER_BASE_BUTTON) * (scale / 100)
+    local lockSize, strokeSize = ScaleMarker(9, f), ScaleMarker(11, f)
+    local markSize, shadowSize = ScaleMarker(13, f), ScaleMarker(15, f)
+    local inset = ScaleMarker(1, f)
+
+    -- The padlock hangs off the corner; scaling its offsets makes it grow outward
+    button.userLockIcon:SetSize(lockSize, lockSize)
+    button.userLockIcon:ClearAllPoints()
+    button.userLockIcon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", ScaleMarker(4, f), -ScaleMarker(3, f))
+    button.userLockIconStroke:SetSize(strokeSize, strokeSize)
+    button.userLockIconStroke:ClearAllPoints()
+    button.userLockIconStroke:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", ScaleMarker(5, f), -ScaleMarker(4, f))
+
+    button.pinIcon:SetSize(markSize, markSize)
+    button.pinIcon:ClearAllPoints()
+    button.pinIcon:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", inset, inset)
+    button.pinIconShadow:SetSize(shadowSize, shadowSize)
+
+    button.equipSetIcon:SetSize(markSize, markSize)
+    button.equipSetIcon:ClearAllPoints()
+    button.equipSetIcon:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", inset, inset)
+    button.equipSetIconShadow:SetSize(shadowSize, shadowSize)
+end
+
 -- Resize a pool button. If Masque has already skinned it, unregister first so
 -- ApplyMasqueAfterSizing's next AddButton re-skins at the new size. Mirrors
 -- TrackedBar:UpdateSize — Masque caches region geometry at AddButton time
 -- and Group:ReSkin does not refresh it.
 local function EnsureButtonSize(button, size)
+    -- Before the early return: a pooled button can come back at the same size
+    -- after the marker scale changed while it sat in the pool
+    ApplyMarkerSize(button, size)
     if button.currentSize == size then return end
 
     if button._masqueApplied then
@@ -3400,6 +3447,17 @@ function ItemButton:RefreshUpgradeArrows()
     end
 end
 
+-- Resize lock, pin and set mark on every active button when the marker scale
+-- slider moves -- no relayout. Pooled buttons catch up in EnsureButtonSize.
+function ItemButton:RefreshMarkerSizes()
+    if not buttonPool then return end
+    for button in buttonPool:EnumerateActive() do
+        if button.currentSize then
+            ApplyMarkerSize(button, button.currentSize)
+        end
+    end
+end
+
 -- Re-evaluate just the transmog icon on every active button. Called by the
 -- CanIMogIt compat module when the appearance collection changes or its options
 -- are toggled -- same cheap repaint path as RefreshUpgradeArrows.
@@ -3548,6 +3606,9 @@ if Events then
             or key == "showBoeLabel" or key == "showBoaLabel"
             or key == "markCosmeticItems" then
             ItemButton:InvalidateSettingsCache()
+        elseif key == "markerIconScale" then
+            ItemButton:InvalidateSettingsCache()
+            ItemButton:RefreshMarkerSizes()
         elseif key == "flatWindowColor" then
             -- Empty slots take darker shades of the Flat window color. The color
             -- picker fires this on every drag tick: repaint once per frame.

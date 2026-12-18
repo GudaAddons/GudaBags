@@ -258,6 +258,7 @@ function SettingsSchema.GetIcons()
         { type = "slider", key = "iconSize", label = L["SETTINGS_ICON_SIZE"], min = 22, max = 64, step = 1, format = "px" },
         { type = "slider", key = "iconFontSize", label = L["SETTINGS_ICON_FONT_SIZE"], min = 8, max = 20, step = 1, format = "px" },
         { type = "slider", key = "iconSpacing", label = L["SETTINGS_ICON_SPACING"], min = 0, max = 20, step = 1, format = "px" },
+        { type = "slider", key = "markerIconScale", label = L["SETTINGS_MARKER_ICON_SIZE"], min = 50, max = 200, step = 10, format = "%" },
 
         { type = "separator", label = L["SETTINGS_SECTION_ICON_OPTIONS"] },
         { type = "row", children = {

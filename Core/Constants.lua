@@ -561,6 +561,7 @@ Constants.DEFAULTS = {
     iconSize = 37,
     iconFontSize = 12,
     iconSpacing = 3,
+    markerIconScale = 100,  -- Lock, pin and equipment-set mark size, % on top of the icon size
     questBarSize = 44,
     questBarColumns = 1,
     questBarSpacing = 2,

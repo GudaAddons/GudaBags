@@ -3731,6 +3731,10 @@ local function OnSettingChanged(event, key, value)
         return
     end
 
+    -- Marker scale is repainted on every button by ItemButton's own handler,
+    -- held hidden buttons included; a full Refresh per slider tick buys nothing
+    if key == "markerIconScale" then return end
+
     -- A setting changed while holding a hidden layout invalidates the fast reopen
     -- (size/columns/view/appearance won't have been applied to the retained buttons).
     if bankHeld and not (frame and frame:IsShown()) then
