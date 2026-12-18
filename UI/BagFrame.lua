@@ -2881,7 +2881,7 @@ local function OnSettingChanged(event, key, value)
 
     -- Marker scale is repainted on every button by ItemButton's own handler,
     -- held hidden buttons included; a full Refresh per slider tick buys nothing
-    if key == "markerIconScale" then return end
+    if key == "lockPinIconScale" or key == "setMarkIconScale" then return end
 
     -- Handle QuestBar toggle instantly with debounce for rapid clicks
     if key == "showQuestBar" then

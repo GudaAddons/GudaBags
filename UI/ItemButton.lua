@@ -2236,7 +2236,8 @@ local function GetCachedSettings()
             showBoeLabel = Database:GetSetting("showBoeLabel"),
             showBoaLabel = Database:GetSetting("showBoaLabel"),
             markCosmeticItems = Database:GetSetting("markCosmeticItems"),
-            markerIconScale = Database:GetSetting("markerIconScale"),
+            lockPinIconScale = Database:GetSetting("lockPinIconScale"),
+            setMarkIconScale = Database:GetSetting("setMarkIconScale"),
         }
         cachedSettingsFrame = currentFrame
     end
@@ -2269,28 +2270,42 @@ end
 
 -- Lock, pin and set-mark pixel sizes are tuned for a 37px button; fixed, they
 -- read as specks on large buttons. So they scale with the button, times the
--- player's markerIconScale. At 37px and 100% the result is the tuned pixels.
+-- player's lockPinIconScale (lock, pin) or setMarkIconScale (set mark). At 37px
+-- and 100% the result is the tuned pixels.
 local MARKER_BASE_BUTTON = 37
 
 local function ScaleMarker(px, factor)
     return math.max(1, math.floor(px * factor + 0.5))
 end
 
+-- Size a corner mark and its shadow. The shadow is the mark plus one border
+-- width on each side, not rounded separately, so it stays centred at any scale.
+-- The shadow keeps its creation anchor (corner, 0, 0).
+local function SizeCornerMark(button, icon, shadow, f)
+    local border = ScaleMarker(1, f)
+    local markSize = ScaleMarker(13, f)
+    icon:SetSize(markSize, markSize)
+    icon:ClearAllPoints()
+    icon:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", border, border)
+    shadow:SetSize(markSize + 2 * border, markSize + 2 * border)
+end
+
 local function ApplyMarkerSize(button, size)
     if not button.userLockIcon then return end
-    local scale = GetCachedSettings().markerIconScale or 100
-    -- One number for (size, scale): the slider fires on every drag tick and
-    -- every SetItem lands here, so an unchanged button costs a single compare
-    local key = size * 1000 + scale
+    local settings = GetCachedSettings()
+    local lockPinScale = settings.lockPinIconScale or 100
+    local setMarkScale = settings.setMarkIconScale or 100
+    -- One number for (size, both scales): the sliders fire on every drag tick
+    -- and every SetItem lands here, so an unchanged button costs a single compare
+    local key = size * 1000000 + lockPinScale * 1000 + setMarkScale
     if button._markerKey == key then return end
     button._markerKey = key
 
-    local f = (size / MARKER_BASE_BUTTON) * (scale / 100)
-    -- Outline and shadow are derived from the icon plus one border width on
-    -- each side, not rounded separately, so they stay centred at any scale
+    local f = (size / MARKER_BASE_BUTTON) * (lockPinScale / 100)
+    -- Outline derived from the padlock like the corner-mark shadow, so it stays centred
     local border = ScaleMarker(1, f)
-    local lockSize, markSize = ScaleMarker(9, f), ScaleMarker(13, f)
-    local strokeSize, shadowSize = lockSize + 2 * border, markSize + 2 * border
+    local lockSize = ScaleMarker(9, f)
+    local strokeSize = lockSize + 2 * border
     local lockX, lockY = ScaleMarker(4, f), ScaleMarker(3, f)
 
     -- The padlock hangs off the corner; scaling its offsets makes it grow outward
@@ -2301,15 +2316,9 @@ local function ApplyMarkerSize(button, size)
     button.userLockIconStroke:ClearAllPoints()
     button.userLockIconStroke:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", lockX + border, -(lockY + border))
 
-    button.pinIcon:SetSize(markSize, markSize)
-    button.pinIcon:ClearAllPoints()
-    button.pinIcon:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", border, border)
-    button.pinIconShadow:SetSize(shadowSize, shadowSize)
-
-    button.equipSetIcon:SetSize(markSize, markSize)
-    button.equipSetIcon:ClearAllPoints()
-    button.equipSetIcon:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", border, border)
-    button.equipSetIconShadow:SetSize(shadowSize, shadowSize)
+    SizeCornerMark(button, button.pinIcon, button.pinIconShadow, f)
+    SizeCornerMark(button, button.equipSetIcon, button.equipSetIconShadow,
+        (size / MARKER_BASE_BUTTON) * (setMarkScale / 100))
 end
 
 -- Resize a pool button. If Masque has already skinned it, unregister first so
@@ -3601,7 +3610,7 @@ if Events then
             or key == "showBoeLabel" or key == "showBoaLabel"
             or key == "markCosmeticItems" then
             ItemButton:InvalidateSettingsCache()
-        elseif key == "markerIconScale" then
+        elseif key == "lockPinIconScale" or key == "setMarkIconScale" then
             ItemButton:InvalidateSettingsCache()
             ItemButton:RefreshMarkerSizes()
         elseif key == "flatWindowColor" then
