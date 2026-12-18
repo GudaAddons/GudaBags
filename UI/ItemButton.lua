@@ -1278,9 +1278,11 @@ local function CreateButton(parent)
     upgradeArrow:Hide()
     button.upgradeArrow = upgradeArrow
 
+    -- Set mark, pin and padlock below get their size (and icon anchors) from
+    -- ApplyMarkerSize, which every button passes through before it is drawn
+
     -- Equipment set icon shadow (bottom-left corner)
     local equipSetIconShadow = button:CreateTexture(nil, "OVERLAY", nil, 2)
-    equipSetIconShadow:SetSize(15, 15)
     equipSetIconShadow:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
     equipSetIconShadow:SetTexture("Interface\\AddOns\\GudaBags\\Assets\\equipment.png")
     equipSetIconShadow:SetVertexColor(0, 0, 0, 1)
@@ -1289,15 +1291,12 @@ local function CreateButton(parent)
 
     -- Equipment set icon (bottom-left corner)
     local equipSetIcon = button:CreateTexture(nil, "OVERLAY", nil, 3)
-    equipSetIcon:SetSize(13, 13)
-    equipSetIcon:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 1, 1)
     equipSetIcon:SetTexture("Interface\\AddOns\\GudaBags\\Assets\\equipment.png")
     equipSetIcon:Hide()
     button.equipSetIcon = equipSetIcon
 
     -- Pin icon shadow (bottom-left corner, replaces category mark when pinned)
     local pinIconShadow = button:CreateTexture(nil, "OVERLAY", nil, 4)
-    pinIconShadow:SetSize(15, 15)
     pinIconShadow:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 0, 0)
     pinIconShadow:SetTexture("Interface\\AddOns\\GudaBags\\Assets\\pin.png")
     pinIconShadow:SetVertexColor(0, 0, 0, 1)
@@ -1306,8 +1305,6 @@ local function CreateButton(parent)
 
     -- Pin icon (bottom-left corner, replaces category mark when pinned)
     local pinIcon = button:CreateTexture(nil, "OVERLAY", nil, 5)
-    pinIcon:SetSize(13, 13)
-    pinIcon:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", 1, 1)
     pinIcon:SetTexture("Interface\\AddOns\\GudaBags\\Assets\\pin.png")
     pinIcon:Hide()
     button.pinIcon = pinIcon
@@ -1319,8 +1316,6 @@ local function CreateButton(parent)
 
     -- User lock icon stroke (bottom-right corner, slightly larger black copy for outline)
     local userLockIconStroke = userLockFrame:CreateTexture(nil, "OVERLAY", nil, 6)
-    userLockIconStroke:SetSize(11, 11)
-    userLockIconStroke:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 5, -4)
     userLockIconStroke:SetTexture("Interface\\AddOns\\GudaBags\\Assets\\lock.png")
     userLockIconStroke:SetVertexColor(0, 0, 0, 1)
     userLockIconStroke:Hide()
@@ -1328,8 +1323,6 @@ local function CreateButton(parent)
 
     -- User lock icon (bottom-right corner)
     local userLockIcon = userLockFrame:CreateTexture(nil, "OVERLAY", nil, 7)
-    userLockIcon:SetSize(9, 9)
-    userLockIcon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 4, -3)
     userLockIcon:SetTexture("Interface\\AddOns\\GudaBags\\Assets\\lock.png")
     userLockIcon:Hide()
     button.userLockIcon = userLockIcon
@@ -2274,14 +2267,13 @@ local function ApplyMasqueAfterSizing(button)
     end
 end
 
--- Lock, pin and set-mark sizes were drawn for the default 37px button, so they
--- shrank to specks on large buttons. They now follow the button size, times
--- the player's own scale. At 37px and 100% this reproduces the original pixels.
+-- Lock, pin and set-mark pixel sizes are tuned for a 37px button; fixed, they
+-- read as specks on large buttons. So they scale with the button, times the
+-- player's markerIconScale. At 37px and 100% the result is the tuned pixels.
 local MARKER_BASE_BUTTON = 37
-local math_floor, math_max = math.floor, math.max
 
 local function ScaleMarker(px, factor)
-    return math_max(1, math_floor(px * factor + 0.5))
+    return math.max(1, math.floor(px * factor + 0.5))
 end
 
 local function ApplyMarkerSize(button, size)
@@ -2294,26 +2286,29 @@ local function ApplyMarkerSize(button, size)
     button._markerKey = key
 
     local f = (size / MARKER_BASE_BUTTON) * (scale / 100)
-    local lockSize, strokeSize = ScaleMarker(9, f), ScaleMarker(11, f)
-    local markSize, shadowSize = ScaleMarker(13, f), ScaleMarker(15, f)
-    local inset = ScaleMarker(1, f)
+    -- Outline and shadow are derived from the icon plus one border width on
+    -- each side, not rounded separately, so they stay centred at any scale
+    local border = ScaleMarker(1, f)
+    local lockSize, markSize = ScaleMarker(9, f), ScaleMarker(13, f)
+    local strokeSize, shadowSize = lockSize + 2 * border, markSize + 2 * border
+    local lockX, lockY = ScaleMarker(4, f), ScaleMarker(3, f)
 
     -- The padlock hangs off the corner; scaling its offsets makes it grow outward
     button.userLockIcon:SetSize(lockSize, lockSize)
     button.userLockIcon:ClearAllPoints()
-    button.userLockIcon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", ScaleMarker(4, f), -ScaleMarker(3, f))
+    button.userLockIcon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", lockX, -lockY)
     button.userLockIconStroke:SetSize(strokeSize, strokeSize)
     button.userLockIconStroke:ClearAllPoints()
-    button.userLockIconStroke:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", ScaleMarker(5, f), -ScaleMarker(4, f))
+    button.userLockIconStroke:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", lockX + border, -(lockY + border))
 
     button.pinIcon:SetSize(markSize, markSize)
     button.pinIcon:ClearAllPoints()
-    button.pinIcon:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", inset, inset)
+    button.pinIcon:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", border, border)
     button.pinIconShadow:SetSize(shadowSize, shadowSize)
 
     button.equipSetIcon:SetSize(markSize, markSize)
     button.equipSetIcon:ClearAllPoints()
-    button.equipSetIcon:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", inset, inset)
+    button.equipSetIcon:SetPoint("BOTTOMLEFT", button, "BOTTOMLEFT", border, border)
     button.equipSetIconShadow:SetSize(shadowSize, shadowSize)
 end
 
@@ -3624,6 +3619,9 @@ if Events then
 
     Events:Register("PROFILE_LOADED", function()
         cachedSettings = nil
+        -- A held bank layout reopens without SetItem for unchanged items, so
+        -- the new profile's marker scale would otherwise never reach it
+        ItemButton:RefreshMarkerSizes()
     end, ItemButton)
 
     -- Combat start/end: flip only the overlay on worn gear. Touches no secure
