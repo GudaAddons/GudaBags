@@ -16,7 +16,6 @@ local Theme = ns:GetModule("Theme")
 
 local frame = nil
 local onDragStop = nil
-local viewingCharacterData = nil
 
 local BankCharacters = nil
 
@@ -234,7 +233,6 @@ HeaderViewControls:WatchViewType("bankViewType", "BankHeader", function()
 end)
 
 function BankHeader:SetViewingCharacter(fullName, charData)
-    viewingCharacterData = charData
     if not frame or not frame.title then return end
 
     if charData then
@@ -250,17 +248,6 @@ function BankHeader:SetViewingCharacter(fullName, charData)
         frame.title:SetText(playerName .. L["TITLE_BANK"])
         frame.title:SetTextColor(1, 0.82, 0)
     end
-end
-
-function BankHeader:GetCharactersButton()
-    if frame then
-        return frame.charactersButton
-    end
-    return nil
-end
-
-function BankHeader:IsViewingOther()
-    return viewingCharacterData ~= nil
 end
 
 function BankHeader:SetCharacterCallback(callback)

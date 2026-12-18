@@ -154,16 +154,6 @@ function DefaultCategories:GetGroupIdFromLocalized(localizedName)
     return localizedName -- Return as-is if not a known group
 end
 
--- Get all localized group names
-function DefaultCategories:GetLocalizedGroupNames()
-    return {
-        { id = "Sets", name = self:GetLocalizedGroupName("Sets") },
-        { id = "Main", name = self:GetLocalizedGroupName("Main") },
-        { id = "Other", name = self:GetLocalizedGroupName("Other") },
-        { id = "Class", name = self:GetLocalizedGroupName("Class") },
-    }
-end
-
 -- Category definitions matching original Guda addon
 DefaultCategories.DEFINITIONS = {
     ["Home"] = {
@@ -613,8 +603,4 @@ function DefaultCategories:GetDefaults()
 
     -- Return a deep copy of the cached defaults
     return DeepCopy(cachedDefaults)
-end
-
-function DefaultCategories:InvalidateCache()
-    cachedDefaults = nil
 end

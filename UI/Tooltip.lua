@@ -55,14 +55,6 @@ end
 local INVENTORY_DRAWN = "gudaBagsInventoryDrawn"
 local CURRENCY_DRAWN = "gudaBagsCurrencyDrawn"
 
--- Tooltip for scanning item properties (hidden, used for data extraction)
-local scanTooltip = CreateFrame("GameTooltip", "GudaBags_ScanTooltip", nil, "GameTooltipTemplate")
-scanTooltip:SetOwner(WorldFrame, "ANCHOR_NONE")
-
--- Custom tooltip for items (avoids secure frame conflicts with ContainerFrameItemButtonTemplate)
-local itemTooltip = CreateFrame("GameTooltip", "GudaBags_ItemTooltip", UIParent, "GameTooltipTemplate")
-itemTooltip:SetFrameStrata("TOOLTIP")
-
 -- Extract itemID from item link
 local function GetItemIDFromLink(link)
     if not link then return nil end
@@ -94,11 +86,11 @@ local function AddInventorySection(tooltip, itemID, skipReadyCheck)
     tooltip:AddLine(" ")
     tooltip:AddLine(L["TOOLTIP_INVENTORY"], 1, 0.82, 0)
 
-    local youSuffix = L["TOOLTIP_YOU"] or " (you)"
-    local labelBags = L["TOOLTIP_BAGS"] or "Bags"
-    local labelBank = L["TOOLTIP_BANK_LOWER"] or "Bank"
-    local labelMail = L["TOOLTIP_MAIL_LOWER"] or "Mail"
-    local labelEquipped = L["TOOLTIP_EQUIPPED"] or "Equipped"
+    local youSuffix = L["TOOLTIP_YOU"]
+    local labelBags = L["TOOLTIP_BAGS"]
+    local labelBank = L["TOOLTIP_BANK_LOWER"]
+    local labelMail = L["TOOLTIP_MAIL_LOWER"]
+    local labelEquipped = L["TOOLTIP_EQUIPPED"]
 
     -- A character holding the item in more than one place (bags + bank, …)
     -- shows only the parts, so the sum needs the Total line too.
@@ -183,7 +175,7 @@ local function AddCurrencySection(tooltip, currencyID, skipReadyCheck)
     tooltip:AddLine(" ")
     tooltip:AddLine(L["TOOLTIP_CURRENCY_HEADER"], 1, 0.82, 0)
 
-    local youSuffix = L["TOOLTIP_YOU"] or " (you)"
+    local youSuffix = L["TOOLTIP_YOU"]
     for _, charInfo in ipairs(characterCounts) do
         local classColor = RAID_CLASS_COLORS[charInfo.class]
         local r, g, b = 0.7, 0.7, 0.7
@@ -667,68 +659,4 @@ Events:OnPlayerLogin(SafeInitializeHooks, Tooltip)
 
 if IsLoggedIn() then
     SafeInitializeHooks()
-end
-
--------------------------------------------------
--- Tooltip Scanning API (for junk detection, etc.)
--------------------------------------------------
-
--- Scan tooltip for item properties (returns scan tooltip for reading)
-function Tooltip:ScanBagItem(bagID, slot)
-    if not bagID or not slot then
-        return nil, 0
-    end
-
-    scanTooltip:ClearLines()
-    scanTooltip:SetBagItem(bagID, slot)
-
-    return scanTooltip, scanTooltip:NumLines() or 0
-end
-
--- Get a specific line from the scan tooltip
-function Tooltip:GetScanLine(lineIndex)
-    local line = _G["GudaBags_ScanTooltipTextLeft" .. lineIndex]
-    if not line then
-        return nil, nil, nil, nil
-    end
-
-    return line:GetText(), line:GetTextColor()
-end
-
--- Check if item has special properties (Use:, Equip:, Unique, green/yellow text)
-function Tooltip:HasSpecialProperties(bagID, slot)
-    local _, numLines = self:ScanBagItem(bagID, slot)
-    if numLines == 0 then return false end
-
-    for i = 1, numLines do
-        local text, r, g, b = self:GetScanLine(i)
-
-        if text then
-            local textLower = text:lower()
-
-            -- Check for Use: or Equip: effects
-            if textLower:find("use:") or textLower:find("equip:") then
-                return true
-            end
-
-            -- Check for Unique items
-            if textLower:find("^unique") or textLower:find("unique%-equipped") then
-                return true
-            end
-        end
-
-        if r and g and b then
-            -- Green text (special effects, set bonuses)
-            if g > 0.9 and r < 0.2 and b < 0.2 then
-                return true
-            end
-
-            -- Yellow/gold text (flavor text, special properties) - skip first line (item name)
-            if r > 0.9 and g > 0.7 and b < 0.2 and text and i > 1 then
-                return true
-            end
-        end
-    end
-
-    return false
 end

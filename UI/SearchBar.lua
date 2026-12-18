@@ -9,7 +9,6 @@ local SearchParser = ns:GetModule("SearchParser")
 local Database = ns:GetModule("Database")
 local Events = ns:GetModule("Events")
 local Font = ns:GetModule("Font")
-local Utils = ns:GetModule("Utils")
 local Theme = ns:GetModule("Theme")
 
 local instances = {}
@@ -21,8 +20,6 @@ local searchOverlay = nil
 local SEARCH_DEBOUNCE = 0.2
 
 -- Cached globals
-local strfind = string.find
-local strlower = string.lower
 local pairs = pairs
 local ipairs = ipairs
 local next = next
@@ -44,7 +41,8 @@ local QUALITY_NAMES = {
 -------------------------------------------------
 -- Type chip definitions: {key, localeKey, labelKey}
 -------------------------------------------------
--- localeKey = compact label (CHIP_TYPE_*, authored for enUS only)
+-- localeKey = compact abbreviation (CHIP_TYPE_*, translated in every locale
+--             block, e.g. "Wpn" / "Handw.")
 -- labelKey  = full localized word, reusing the category-header translations
 --             that already exist in all 11 locales. No new strings.
 local TYPE_CHIPS = {
@@ -64,9 +62,9 @@ local TYPE_CHIPS = {
 -- full-width and are not.
 --
 -- Strip: use the locale's own word, but only when the whole set fits the
--- budget; otherwise the entire strip falls back to the compact enUS
--- abbreviations so it stays visually consistent rather than mixing
--- "Waffe" with "Trd".
+-- budget; otherwise the entire strip falls back to the locale's compact
+-- CHIP_TYPE_* abbreviations so it stays visually consistent rather than
+-- mixing full words with abbreviations.
 --
 -- This needs no per-locale special-casing, because it measures what actually
 -- renders: CJK words (武器, 护甲, 消耗品) are narrower than "Wpn", so those
@@ -604,12 +602,12 @@ UpdateDropdownLabel = function(searchBar)
 
     local iconWidth = dropdown.icon and (dropdown.icon:GetWidth() + 3) or 0
     if activeCount > 0 then
-        dropdown.label:SetText((L["CHIP_TYPES_DROPDOWN"] or "Types") .. " (" .. activeCount .. ")")
+        dropdown.label:SetText(L["CHIP_TYPES_DROPDOWN"] .. " (" .. activeCount .. ")")
         dropdown.label:SetTextColor(1, 1, 1)
         dropdown.bg:SetVertexColor(Theme:Color("chipActiveType", 0.7, 0.55, 0.0, 0.9))
         if dropdown.icon then dropdown.icon:SetVertexColor(1, 1, 1) end
     else
-        dropdown.label:SetText((L["CHIP_TYPES_DROPDOWN"] or "Types") .. "")
+        dropdown.label:SetText(L["CHIP_TYPES_DROPDOWN"])
         dropdown.label:SetTextColor(Theme:Color("chipText", 0.55, 0.55, 0.55))
         dropdown.bg:SetVertexColor(Theme:Color("chipBg", 0.15, 0.15, 0.15, 0.8))
         if dropdown.icon then dropdown.icon:SetVertexColor(Theme:Color("chipText", 0.55, 0.55, 0.55)) end
@@ -1038,7 +1036,7 @@ local function CreateChipStrip(searchBar, parent)
     local dropLabel = typesDropdown:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     Font:Override(dropLabel)
     dropLabel:SetPoint("LEFT", dropIcon, "RIGHT", 3, 0)
-    dropLabel:SetText((L["CHIP_TYPES_DROPDOWN"] or "Types") .. "")
+    dropLabel:SetText(L["CHIP_TYPES_DROPDOWN"])
     dropLabel:SetTextColor(Theme:Color("chipText", 0.55, 0.55, 0.55))
     typesDropdown.label = dropLabel
     local dropBg = typesDropdown:CreateTexture(nil, "BACKGROUND")
@@ -1084,7 +1082,7 @@ local function CreateChipStrip(searchBar, parent)
     clearAll:SetScript("OnEnter", function(self)
         self.icon:SetVertexColor(0.8, 0.8, 0.8)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(L["CHIP_CLEAR_ALL"] or "Clear all filters")
+        GameTooltip:SetText(L["CHIP_CLEAR_ALL"])
         GameTooltip:Show()
     end)
     clearAll:SetScript("OnLeave", function(self)
@@ -1381,7 +1379,7 @@ local function CreateSearchBar(parent)
     equipSetButton:SetScript("OnEnter", function(self)
         self.icon:SetVertexColor(1, 0.82, 0)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(L["EQUIP_SET_DROPDOWN_TIP"] or "Equipment Sets")
+        GameTooltip:SetText(L["EQUIP_SET_DROPDOWN_TIP"])
         GameTooltip:Show()
     end)
     equipSetButton:SetScript("OnLeave", function(self)

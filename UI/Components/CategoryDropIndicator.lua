@@ -16,7 +16,6 @@ local GetItemInfo = ns.GetItemInfo
 local indicator = nil
 local currentCategoryId = nil
 local currentHoveredButton = nil
-local currentContainer = nil
 local currentCursorSource = nil  -- Track cursor source when indicator appears
 local dropCooldown = false  -- Prevents immediate re-show after a drop
 
@@ -121,7 +120,6 @@ function CategoryDropIndicator:Show(hoveredButton)
     end
 
     local ind = CreateIndicator()
-    local container = hoveredButton.gudaContainer
     local iconSize = hoveredButton.iconSize or 36
 
     -- Size the indicator to match icon size
@@ -157,7 +155,6 @@ function CategoryDropIndicator:Show(hoveredButton)
 
     currentCategoryId = categoryId
     currentHoveredButton = hoveredButton
-    currentContainer = container
     -- Capture cursor source NOW while item is being dragged (more reliable than checking at drop time)
     currentCursorSource = self:GetCursorItemSource()
     ns:Debug("Show: captured cursorSource=", currentCursorSource)
@@ -172,7 +169,6 @@ function CategoryDropIndicator:Hide(fromDrop)
 
     currentCategoryId = nil
     currentHoveredButton = nil
-    currentContainer = nil
     currentCursorSource = nil
 
     -- Set cooldown after a drop to prevent immediate re-show
@@ -186,14 +182,6 @@ end
 
 function CategoryDropIndicator:IsShown()
     return indicator and indicator:IsShown()
-end
-
-function CategoryDropIndicator:GetCategoryId()
-    return currentCategoryId
-end
-
-function CategoryDropIndicator:GetHoveredButton()
-    return currentHoveredButton
 end
 
 -- Check if mouse is over a valid item button or the indicator itself
@@ -488,7 +476,7 @@ function CategoryDropIndicator:IsDraggedItemInCategory(categoryId)
 
     -- Get the item's current category
     -- We need itemData to categorize, so fetch it from the cursor item
-    local itemName, itemLink, itemQuality, itemLevel, itemMinLevel, itemType, itemSubType,
+    local itemName, itemLink, itemQuality, _, _, itemType, itemSubType,
           itemStackCount, itemEquipLoc, itemTexture, _, classID, subClassID = GetItemInfo(itemID)
 
     if not itemName then return false end

@@ -5,10 +5,6 @@ ns:RegisterModule("IconButton", IconButton)
 
 -- Icon definitions with default sizes
 local ICONS = {
-    close = {
-        texture = "Interface\\AddOns\\GudaBags\\Assets\\close.png",
-        size = 14,
-    },
     settings = {
         texture = "Interface\\AddOns\\GudaBags\\Assets\\cog.png",
         size = 16,
@@ -19,10 +15,6 @@ local ICONS = {
     },
     sort = {
         texture = "Interface\\AddOns\\GudaBags\\Assets\\sort.png",
-        size = 16,
-    },
-    bank = {
-        texture = "Interface\\AddOns\\GudaBags\\Assets\\bank.png",
         size = 16,
     },
     characters = {
@@ -98,41 +90,6 @@ function IconButton:Create(parent, iconType, options)
     button.iconType = iconType
 
     return button
-end
-
----Update button icon
----@param button Button The button to update
----@param iconType string New icon type or texture path
-function IconButton:SetIcon(button, iconType)
-    local iconDef = ICONS[iconType]
-    local texture = iconDef and iconDef.texture or iconType
-    button:SetNormalTexture(texture)
-    button.iconType = iconType
-end
-
----Update button size
----@param button Button The button to update
----@param size number New size in pixels
-function IconButton:SetSize(button, size)
-    button:SetSize(size, size)
-end
-
----Register a custom icon type
----@param name string Icon name
----@param texture string Texture path
----@param defaultSize number|nil Default size (defaults to 16)
-function IconButton:RegisterIcon(name, texture, defaultSize)
-    ICONS[name] = {
-        texture = texture,
-        size = defaultSize or 16,
-    }
-end
-
----Get icon definition
----@param iconType string Icon type name
----@return table|nil
-function IconButton:GetIconDef(iconType)
-    return ICONS[iconType]
 end
 
 ---Create a standard Blizzard red close button

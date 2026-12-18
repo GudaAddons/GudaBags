@@ -21,7 +21,6 @@ local MailScanner = nil
 local frame = nil
 local viewingCharacter = nil
 local mailRows = {}  -- Pre-created row frames
-local currentMailData = {}  -- Currently displayed data
 
 local ROW_HEIGHT = 44
 local ICON_SIZE = 36
@@ -86,7 +85,6 @@ local function UpdateFrameAppearance()
     end
 
     local showSearchBar = MailFrame:IsSearchBarVisible()
-    local showFilterChips = Database:GetSetting("showFilterChips")
     local showFooter = Database:GetSetting("showFooter")
 
     -- Update search bar visibility (no filter chips in mail view)
@@ -105,9 +103,8 @@ local function UpdateFrameAppearance()
     end
 
     -- Update scroll frame positioning
-    local chipHeight = 0
     local topOffset = showSearchBar
-        and (Constants.FRAME.TITLE_HEIGHT + Constants.FRAME.SEARCH_BAR_HEIGHT + chipHeight + Constants.FRAME.PADDING + 6)
+        and (Constants.FRAME.TITLE_HEIGHT + Constants.FRAME.SEARCH_BAR_HEIGHT + Constants.FRAME.PADDING + 6)
         or (Constants.FRAME.TITLE_HEIGHT + Constants.FRAME.PADDING + 2)
     local bottomOffset = showFooter
         and (Constants.FRAME.FOOTER_HEIGHT + Constants.FRAME.PADDING)
@@ -567,8 +564,6 @@ function MailFrame:Refresh()
             end
         end
     end
-
-    currentMailData = filteredData
 
     -- Show/hide empty state
     if #filteredData == 0 then

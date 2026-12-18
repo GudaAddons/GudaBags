@@ -3,7 +3,6 @@ local addonName, ns = ...
 local ProfilesTab = {}
 ns:RegisterModule("ProfilesTab", ProfilesTab)
 
-local Events = ns:GetModule("Events")
 local Constants = ns.Constants
 local L = ns.L
 

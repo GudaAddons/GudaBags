@@ -9,7 +9,6 @@ local ITEM_CLASS = ns.Constants.ITEM_CLASS
 -- Utils loads at TOC 36, this file at 54, so file-scope resolution is safe.
 local Utils = ns:GetModule("Utils")
 
-local strfind = string.find
 local tconcat = table.concat
 
 -- Blizzard's placeholder while an item is still round-tripping from the server.

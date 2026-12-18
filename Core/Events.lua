@@ -79,10 +79,6 @@ function Events:OnPlayerLogin(callback, owner)
     self:Register("PLAYER_LOGIN", callback, owner)
 end
 
-function Events:OnPlayerMoney(callback, owner)
-    self:Register("PLAYER_MONEY", callback, owner)
-end
-
 function Events:OnAddonLoaded(callback, owner)
     self:Register("ADDON_LOADED", function(event, loadedAddon)
         if loadedAddon == addonName then

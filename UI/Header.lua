@@ -16,7 +16,6 @@ local Theme = ns:GetModule("Theme")
 
 local frame = nil
 local onDragStop = nil
-local viewingCharacterData = nil
 
 local Characters = nil
 
@@ -392,7 +391,6 @@ HeaderViewControls:WatchViewType("bagViewType", "Header", function()
 end)
 
 function Header:SetViewingCharacter(fullName, charData)
-    viewingCharacterData = charData
     if not frame or not frame.title then return end
 
     if charData then
@@ -410,17 +408,6 @@ function Header:SetViewingCharacter(fullName, charData)
         frame.title:SetText(playerName .. L["TITLE_BAGS"])
         frame.title:SetTextColor(1, 0.82, 0)
     end
-end
-
-function Header:GetCharactersButton()
-    if frame then
-        return frame.charactersButton
-    end
-    return nil
-end
-
-function Header:IsViewingOther()
-    return viewingCharacterData ~= nil
 end
 
 function Header:SetCharacterCallback(callback)
@@ -593,28 +580,28 @@ function Header:ShowNavMenu(anchor)
     -- Only include nav entries whose button is currently visible (expansion
     -- feature flag + user visibility setting).
     if Constants.FEATURES.CHARACTERS and HeaderButtonVisibility:IsSettingEnabled(titleBar.charactersButton) then
-        table.insert(menuItems, { label = L["TOOLTIP_CHARACTERS"] or "Characters", onClick = function()
+        table.insert(menuItems, { label = L["TOOLTIP_CHARACTERS"], onClick = function()
             if titleBar.charactersButton then
                 titleBar.charactersButton:Click()
             end
         end})
     end
     if Constants.FEATURES.BANK and HeaderButtonVisibility:IsSettingEnabled(titleBar.chestButton) then
-        table.insert(menuItems, { label = L["TOOLTIP_BANK"] or "Bank", onClick = function()
+        table.insert(menuItems, { label = L["TOOLTIP_BANK"], onClick = function()
             if titleBar.chestButton then
                 titleBar.chestButton:Click()
             end
         end})
     end
     if Constants.FEATURES.GUILD_BANK and IsInGuild() and HeaderButtonVisibility:IsSettingEnabled(titleBar.guildButton) then
-        table.insert(menuItems, { label = L["TOOLTIP_GUILD_BANK"] or "Guild Bank", onClick = function()
+        table.insert(menuItems, { label = L["TOOLTIP_GUILD_BANK"], onClick = function()
             if titleBar.guildButton then
                 titleBar.guildButton:Click()
             end
         end})
     end
     if Constants.FEATURES.MAIL and HeaderButtonVisibility:IsSettingEnabled(titleBar.envelopeButton) then
-        table.insert(menuItems, { label = L["TOOLTIP_MAIL"] or "Mail", onClick = function()
+        table.insert(menuItems, { label = L["TOOLTIP_MAIL"], onClick = function()
             if titleBar.envelopeButton then
                 titleBar.envelopeButton:Click()
             end

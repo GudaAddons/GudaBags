@@ -349,12 +349,6 @@ function Footer:Update()
     end
 end
 
-function Footer:UpdateBagSlots()
-    if BagSlots then
-        BagSlots:Update()
-    end
-end
-
 function Footer:UpdateMoney()
     if Money and frame then
         Money:Update(frame.moneyFrame)
@@ -377,12 +371,6 @@ function Footer:UpdateSlotInfo(used, total, regularTotal, regularFree, specialBa
         frame.regularTotal = total
         frame.regularFree = total - used
         frame.specialBagsData = nil
-    end
-end
-
-function Footer:UpdateKeyringState()
-    if Keyring then
-        Keyring:UpdateState()
     end
 end
 

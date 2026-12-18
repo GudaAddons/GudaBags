@@ -131,22 +131,6 @@ function Utils:DeepCopy(orig)
     return copy
 end
 
--- Count entries in a table (for tables with non-numeric keys)
-function Utils:TableCount(tbl)
-    if not tbl then return 0 end
-    local count = 0
-    for _ in pairs(tbl) do
-        count = count + 1
-    end
-    return count
-end
-
--- Check if table is empty
-function Utils:IsTableEmpty(tbl)
-    if not tbl then return true end
-    return next(tbl) == nil
-end
-
 -------------------------------------------------
 -- Race Icons
 -------------------------------------------------

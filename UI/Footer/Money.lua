@@ -134,7 +134,7 @@ local function ShowMoneyTooltip(frame)
     -- Warband gold line (Retail only)
     if warbandMoney > 0 then
         GameTooltip:AddLine(" ")
-        GameTooltip:AddDoubleLine(L["TOOLTIP_WARBAND_GOLD"] or "Warband gold:", FormatMoney(warbandMoney), 0, 0.8, 0.8, 1, 1, 1)
+        GameTooltip:AddDoubleLine(L["TOOLTIP_WARBAND_GOLD"], FormatMoney(warbandMoney), 0, 0.8, 0.8, 1, 1, 1)
     end
 
     GameTooltip:AddLine(" ")
@@ -177,7 +177,6 @@ local function RepositionSubmenu()
         list2:SetPoint("TOPRIGHT", list1, "TOPLEFT", 0, 0)
 
         -- Clamp to screen bottom
-        local screenHeight = UIParent:GetHeight()
         local bottom = list2:GetBottom()
         if bottom and bottom < 0 then
             list2:ClearAllPoints()

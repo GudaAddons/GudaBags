@@ -16,7 +16,6 @@ local tabButtons = {}  -- Retail bank tab buttons
 local bankTypeButtons = {}  -- Bank type selector buttons (Bank | Warband)
 local mainBankFrame = nil
 local viewingCharacter = nil
-local isRetailTabMode = false  -- True when showing Retail tabs instead of bag slots
 local currentBankType = "character"  -- "character" or "warband"
 
 local BankScanner = nil
@@ -492,7 +491,6 @@ end
 
 -- Money input popup frame (shared for deposit/withdraw)
 local moneyInputFrame = nil
-local moneyInputMode = nil  -- "deposit" or "withdraw"
 local moneyInputCallback = nil
 
 local function CreateMoneyInputFrame()
@@ -587,7 +585,6 @@ end
 
 local function ShowMoneyInput(mode, promptText, callback, anchorButton)
     local f = CreateMoneyInputFrame()
-    moneyInputMode = mode
     moneyInputCallback = callback
     f.text:SetText(promptText)
 
@@ -799,7 +796,7 @@ function BankFooter:Init(parent)
         flySlot:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             if self.isMainBank then
-                GameTooltip:SetText(ns.L["TOOLTIP_BANK"] or "Bank")
+                GameTooltip:SetText(ns.L["TOOLTIP_BANK"])
             elseif self.tabIndex then
                 -- Numbered from the player's point of view: the first purchasable
                 -- slot is "1", even though it is tab 2.
@@ -1424,7 +1421,6 @@ end
 -- Bank/Warband selector is now shown as bottom tabs (see BankFrame:ShowBottomTabs)
 -- Tab selection is shown on the right side of the bank frame (see BankFrame:ShowSideTabs)
 function BankFooter:ShowRetailTabs(characterFullName, isBankOpen)
-    isRetailTabMode = true
     local Constants = ns.Constants
 
     ns:Debug("ShowRetailTabs called for:", characterFullName or "current", "isBankOpen:", tostring(isBankOpen))
@@ -1456,8 +1452,6 @@ end
 
 -- Hide Retail bank tabs
 function BankFooter:HideRetailTabs()
-    isRetailTabMode = false
-
     -- Hide bank type buttons
     if bankTypeButtons.character then
         bankTypeButtons.character:Hide()
@@ -1520,17 +1514,6 @@ end
 function BankFooter:SetCurrentBankType(bankType)
     currentBankType = bankType or "character"
     self:UpdateBankTypeSelection()
-end
-
--- Update tab selection visuals (tabs are now on side bar, this is kept for compatibility)
-function BankFooter:UpdateTabSelection()
-    -- Tab selection is now handled by BankFrame:UpdateSideTabSelection()
-    -- This function is kept for backwards compatibility
-end
-
--- Check if in retail tab mode
-function BankFooter:IsRetailTabMode()
-    return isRetailTabMode
 end
 
 function BankFooter:SetBackCallback(callback)
@@ -1610,18 +1593,6 @@ end
 
 function BankFooter:GetFrame()
     return frame
-end
-
-function BankFooter:SetInteractive(enabled)
-    for _, button in ipairs(bagSlotButtons) do
-        if enabled then
-            button:Enable()
-            button:SetAlpha(1)
-        else
-            button:Disable()
-            button:SetAlpha(0.5)
-        end
-    end
 end
 
 function BankFooter:GetHeight()

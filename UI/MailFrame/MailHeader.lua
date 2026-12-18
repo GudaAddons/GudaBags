@@ -14,7 +14,6 @@ local Theme = ns:GetModule("Theme")
 
 local frame = nil
 local onDragStop = nil
-local viewingCharacterData = nil
 
 local MailCharacters = nil
 
@@ -169,7 +168,6 @@ HeaderButtonVisibility:Watch(MailHeader, function()
 end)
 
 function MailHeader:SetViewingCharacter(fullName, charData)
-    viewingCharacterData = charData
     if not frame or not frame.title then return end
 
     if charData then
@@ -185,17 +183,6 @@ function MailHeader:SetViewingCharacter(fullName, charData)
         frame.title:SetText(playerName .. L["TITLE_MAIL"])
         frame.title:SetTextColor(1, 0.82, 0)
     end
-end
-
-function MailHeader:GetCharactersButton()
-    if frame then
-        return frame.charactersButton
-    end
-    return nil
-end
-
-function MailHeader:IsViewingOther()
-    return viewingCharacterData ~= nil
 end
 
 function MailHeader:SetCharacterCallback(callback)

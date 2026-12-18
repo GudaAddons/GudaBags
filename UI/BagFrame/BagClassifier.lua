@@ -71,7 +71,7 @@ function BagClassifier:GetBagType(bagID)
     -- Try using bagFamily from container API first (most reliable when container is open)
     local numSlots = C_Container.GetContainerNumSlots(bagID)
     if numSlots and numSlots > 0 then
-        local numFreeSlots, bagFamily = C_Container.GetContainerNumFreeSlots(bagID)
+        local _, bagFamily = C_Container.GetContainerNumFreeSlots(bagID)
         if bagFamily and bagFamily > 0 then
             if bit.band(bagFamily, 1) ~= 0 then return "quiver" end
             if bit.band(bagFamily, 2) ~= 0 then return "ammo" end
@@ -151,9 +151,4 @@ function BagClassifier:ClassifyBags(bags, isViewingCached, bagIDs)
     end
 
     return classified
-end
-
--- Get bag types list (for iteration)
-function BagClassifier:GetBagTypes()
-    return BAG_TYPES
 end

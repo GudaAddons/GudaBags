@@ -1,7 +1,6 @@
 local addonName, ns = ...
 
 local RuleEngine = ns:GetModule("RuleEngine")
-local Database = ns:GetModule("Database")
 
 -------------------------------------------------
 -- Recent Items Tracking
@@ -306,10 +305,6 @@ function RecentItems:CleanupStale()
     end
 
     return changed
-end
-
-function RecentItems:GetAll()
-    return GetRecentItems()
 end
 
 -- Check if Recent items were removed (and clear the flag)

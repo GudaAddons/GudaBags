@@ -40,12 +40,12 @@ function GuildBankFooter:Init(parent)
     local depositBtn = CreateFrame("Button", "GudaGuildBankDepositBtn", frame, "UIPanelButtonTemplate")
     depositBtn:SetSize(70, 22)
     depositBtn:SetPoint("LEFT", frame, "LEFT", 0, 8)
-    depositBtn:SetText(L["DEPOSIT"] or "Deposit")
+    depositBtn:SetText(L["DEPOSIT"])
     depositBtn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(L["GUILD_BANK_DEPOSIT"] or "Deposit Money")
+        GameTooltip:SetText(L["GUILD_BANK_DEPOSIT"])
         if not GuildBankScanner or not GuildBankScanner:IsGuildBankOpen() then
-            GameTooltip:AddLine(L["GUILD_BANK_OFFLINE"] or "Guild bank must be open", 1, 0.3, 0.3, true)
+            GameTooltip:AddLine(L["GUILD_BANK_OFFLINE"], 1, 0.3, 0.3, true)
         end
         GameTooltip:Show()
     end)
@@ -61,25 +61,25 @@ function GuildBankFooter:Init(parent)
     local withdrawBtn = CreateFrame("Button", "GudaGuildBankWithdrawBtn", frame, "UIPanelButtonTemplate")
     withdrawBtn:SetSize(70, 22)
     withdrawBtn:SetPoint("LEFT", depositBtn, "RIGHT", 4, 0)
-    withdrawBtn:SetText(L["WITHDRAW"] or "Withdraw")
+    withdrawBtn:SetText(L["WITHDRAW"])
     withdrawBtn:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:SetText(L["GUILD_BANK_WITHDRAW"] or "Withdraw Money")
+        GameTooltip:SetText(L["GUILD_BANK_WITHDRAW"])
         if GuildBankScanner and GuildBankScanner:IsGuildBankOpen() then
             local withdrawLimit = GetGuildBankWithdrawMoney and GetGuildBankWithdrawMoney() or 0
             -- Some Classic builds return MIN_INT64 for "unlimited", which can wrap to a
             -- huge positive in Lua arithmetic and overflow %d formatting. Treat negative
             -- or absurdly-large values as unlimited.
             if withdrawLimit < 0 or withdrawLimit > 1e11 then
-                GameTooltip:AddLine(L["GUILD_BANK_WITHDRAW_UNLIMITED"] or "Unlimited withdrawals", 1, 1, 1, true)
+                GameTooltip:AddLine(L["GUILD_BANK_WITHDRAW_UNLIMITED"], 1, 1, 1, true)
             elseif withdrawLimit > 0 then
                 local gold = math.floor(withdrawLimit / 10000)
-                GameTooltip:AddLine(string.format(L["GUILD_BANK_WITHDRAW_REMAINING"] or "Remaining today: %dg", gold), 1, 1, 1, true)
+                GameTooltip:AddLine(string.format(L["GUILD_BANK_WITHDRAW_REMAINING"], gold), 1, 1, 1, true)
             else
-                GameTooltip:AddLine(L["GUILD_BANK_WITHDRAW_NONE"] or "No withdrawal limit remaining", 1, 0.3, 0.3, true)
+                GameTooltip:AddLine(L["GUILD_BANK_WITHDRAW_NONE"], 1, 0.3, 0.3, true)
             end
         else
-            GameTooltip:AddLine(L["GUILD_BANK_OFFLINE"] or "Guild bank must be open", 1, 0.3, 0.3, true)
+            GameTooltip:AddLine(L["GUILD_BANK_OFFLINE"], 1, 0.3, 0.3, true)
         end
         GameTooltip:Show()
     end)

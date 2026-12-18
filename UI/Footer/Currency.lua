@@ -24,8 +24,6 @@ local containerFrame = nil
 local tokenButtons = {}
 local MAX_TOKENS = 8
 
-local isRetail = Expansion.IsRetail
-
 -- API abstraction: Retail uses C_CurrencyInfo namespace, Classic uses globals
 -- GetBackpackCurrencyInfo returns nil for out-of-range indices, so no count function needed
 local GetTrackedCurrencyInfo, GetDetailedCurrencyInfo

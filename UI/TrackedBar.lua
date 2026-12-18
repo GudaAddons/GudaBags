@@ -8,8 +8,11 @@ local L = ns.L
 local Database = ns:GetModule("Database")
 local Events = ns:GetModule("Events")
 local Font = ns:GetModule("Font")
-local ItemButton = ns:GetModule("ItemButton")
 local Utils = ns:GetModule("Utils")
+local ItemBarShared = ns:GetModule("ItemBarShared")
+local FindItemInBags = ItemBarShared.FindItemInBags
+local UpdateButtonCooldown = ItemBarShared.UpdateButtonCooldown
+local GetMasqueRegions = ItemBarShared.GetMasqueRegions
 
 -- WoW: Forever has no global GetItemInfo; resolved in Compatibility/API.lua.
 local GetItemInfo = ns.GetItemInfo
@@ -38,60 +41,13 @@ local function GetMaxColumns()
 end
 
 -------------------------------------------------
--- Item Helper Functions (must be before CreateItemButton)
+-- Bag Index
 -------------------------------------------------
-
-local function FindItemInBags(itemID)
-    for _, bagID in ipairs(Constants.BAG_IDS) do
-        local numSlots = C_Container.GetContainerNumSlots(bagID)
-        for slot = 1, numSlots do
-            local info = C_Container.GetContainerItemInfo(bagID, slot)
-            if info and info.itemID == itemID then
-                return bagID, slot, info
-            end
-        end
-    end
-    return nil, nil, nil
-end
 
 -- Per-refresh bag index (itemID -> total count / first bag+slot), built in one
 -- pass over every slot. UpdateButton used to walk all slots twice per tracked
 -- item (count + location), on every bag and cooldown event.
 local indexCount, indexBag, indexSlot = {}, {}, {}
-
-local function BuildBagIndex()
-    wipe(indexCount)
-    wipe(indexBag)
-    wipe(indexSlot)
-    for _, bagID in ipairs(Constants.BAG_IDS) do
-        local numSlots = C_Container.GetContainerNumSlots(bagID)
-        for slot = 1, numSlots do
-            local info = C_Container.GetContainerItemInfo(bagID, slot)
-            local itemID = info and info.itemID
-            if itemID then
-                indexCount[itemID] = (indexCount[itemID] or 0) + (info.stackCount or 1)
-                -- Same first-match order as FindItemInBags
-                if not indexBag[itemID] then
-                    indexBag[itemID] = bagID
-                    indexSlot[itemID] = slot
-                end
-            end
-        end
-    end
-end
-
-local function UpdateButtonCooldown(button, bagID, slot)
-    if bagID and slot then
-        local start, duration, enable = C_Container.GetContainerItemCooldown(bagID, slot)
-        if start and duration and duration > 0 and not ItemButton:IsGlobalCooldown(start, duration) then
-            button.cooldown:SetCooldown(start, duration)
-        else
-            button.cooldown:Clear()
-        end
-    else
-        button.cooldown:Clear()
-    end
-end
 
 -------------------------------------------------
 -- Button Pool
@@ -254,18 +210,6 @@ end
 -------------------------------------------------
 -- UI Creation
 -------------------------------------------------
-
--- Region map for Masque, used at both initial registration and on live resize
--- (UpdateSize re-registers each button at its new size to re-apply the skin).
-local function GetMasqueRegions(button)
-    return {
-        Icon = button.icon,
-        Cooldown = button.cooldown,
-        Count = button.count,
-        Highlight = button.highlight,
-        Normal = button:GetNormalTexture(),
-    }
-end
 
 local function CreateTrackedBarFrame()
     local buttonSize = GetButtonSize()
@@ -463,7 +407,7 @@ function TrackedBar:Refresh()
     local numCols = math.min(visibleCount, maxColumns)
 
     if visibleCount > 0 then
-        BuildBagIndex()
+        ItemBarShared.BuildBagIndex(indexCount, indexBag, indexSlot)
     end
 
     for i = 1, MAX_BUTTONS do
@@ -580,21 +524,6 @@ function TrackedBar:IsTracked(itemID)
         end
     end
     return false
-end
-
-function TrackedBar:UseItem(itemID)
-    local bagID, slot = FindItemInBags(itemID)
-    if bagID and slot then
-        C_Container.UseContainerItem(bagID, slot)
-    end
-end
-
-function TrackedBar:UseItemAtSlot(slot)
-    local trackedItems = Database:GetTrackedItems()
-    local itemID = trackedItems[slot]
-    if itemID then
-        self:UseItem(itemID)
-    end
 end
 
 function TrackedBar:ToggleTrackItem(itemID)

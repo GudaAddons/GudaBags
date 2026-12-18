@@ -95,20 +95,6 @@ function GuildBankScanner:GetTabInfo(tabIndex)
     }
 end
 
-function GuildBankScanner:GetAllTabInfo()
-    local tabs = {}
-    local numTabs = self:GetNumTabs()
-
-    for i = 1, numTabs do
-        local tabInfo = self:GetTabInfo(i)
-        if tabInfo then
-            table.insert(tabs, tabInfo)
-        end
-    end
-
-    return tabs
-end
-
 function GuildBankScanner:CacheTabInfo()
     cachedTabInfo = {}
     local numTabs = self:GetNumTabs()
@@ -268,10 +254,6 @@ function GuildBankScanner:GetCachedGuildBank()
     return cachedGuildBank
 end
 
-function GuildBankScanner:GetCachedTab(tabIndex)
-    return cachedGuildBank[tabIndex]
-end
-
 -------------------------------------------------
 -- Slot Counts
 -------------------------------------------------
@@ -286,13 +268,6 @@ function GuildBankScanner:GetTotalSlots()
     end
 
     return total, free
-end
-
-function GuildBankScanner:GetTabSlots(tabIndex)
-    local tabData = cachedGuildBank[tabIndex]
-    if not tabData then return 0, 0 end
-
-    return tabData.numSlots or 0, tabData.freeSlots or 0
 end
 
 -------------------------------------------------
@@ -536,9 +511,6 @@ end, GuildBankScanner)
 -- TBC/Classic fallback: Hook into Blizzard's GuildBankFrame when it loads
 -- The GUILDBANKFRAME_OPENED event doesn't exist in TBC, so we hook the frame
 local blizzardFrameHooked = false
-local blizzardOnShowScript = nil
-local blizzardOnHideScript = nil
-local weAreHidingBlizzardFrame = false  -- Flag to track when WE hide vs Blizzard hides
 
 local function HookBlizzardGuildBankFrame()
     if blizzardFrameHooked then return end

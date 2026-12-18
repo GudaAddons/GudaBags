@@ -12,6 +12,7 @@ local ItemButton = ns:GetModule("ItemButton")
 local SearchBar = ns:GetModule("SearchBar")
 local BagClassifier = ns:GetModule("BagFrame.BagClassifier")
 local LayoutEngine = ns:GetModule("BagFrame.LayoutEngine")
+local ItemCharges = ns:GetModule("BagFrame.ItemCharges")
 local Utils = ns:GetModule("Utils")
 local CategoryHeaderPool = ns:GetModule("CategoryHeaderPool")
 local Theme = ns:GetModule("Theme")
@@ -23,7 +24,6 @@ local RetailBankScanner = nil
 local frame
 local searchBar
 local itemButtons = {}
-local categoryHeaders = {}
 local viewingCharacter = nil
 local usabilityStale = false  -- usability changed while viewing another character at the banker
 
@@ -48,7 +48,6 @@ local cachedItemCategory = {} -- Key: "bagID:slot" -> previous categoryId (for c
 -- The `false` sentinel lets reused-button refresh skip GetCharges for non-charge items.
 local cachedItemCharges = {} -- Key: "bagID:slot" -> previous charges value
 local layoutCached = false -- True when layout is cached and can do incremental updates
-local lastLayoutSettings = nil  -- Delta tracking for layout recalculation
 
 -- In-place button reuse across a single/split refresh (tab switch, type switch).
 -- Instead of releasing every button and re-acquiring (the expensive teardown +
@@ -98,8 +97,6 @@ end
 
 -- Category View: Item-key-based button tracking
 local buttonsByItemKey = {}
-local categoryViewItems = {}
-local lastCategoryLayout = nil
 -- Containers the last category rebuild rendered. IncrementalUpdate counts Empty/Soul/
 -- Quiver over this same list (LayoutEngine:CountLiveEmptySlots) so its count cannot
 -- include containers the view never drew. A container change rebuilds via the
@@ -108,7 +105,6 @@ local lastCategoryBagsToShow = nil
 local lastButtonByCategory = {} -- Key: categoryId -> last item button (for drop indicator anchor)
 local pseudoItemButtons = {} -- Track Empty/Soul pseudo-item buttons for proper release
                              -- Keys are "Empty:<categoryId>" or "Soul:<categoryId>" to avoid overwrites in merged groups
-local lastTotalItemCount = 0 -- Track item count to detect Empty/Soul category changes
 
 -- Helper to find a pseudo-item button by type (Empty or Soul)
 local function FindPseudoItemButton(pseudoType)
@@ -121,59 +117,16 @@ local function FindPseudoItemButton(pseudoType)
     return nil
 end
 
--- Use shared utility functions for key generation
-local function GetItemKey(itemData)
-    return Utils:GetItemKey(itemData)
-end
+-- Charges helpers are shared with BagFrame (BagFrame.ItemCharges). The cache is
+-- passed per call because cachedItemCharges is replaced on every full refresh.
+local GetTooltipScanner = ItemCharges.GetTooltipScanner
 
-local function GetSlotKey(bagID, slot)
-    return Utils:GetSlotKey(bagID, slot)
-end
-
--- Lazily resolved TooltipScanner reference, cached after first lookup.
-local _tooltipScannerCached
-local function GetTooltipScanner()
-    if _tooltipScannerCached == nil then
-        _tooltipScannerCached = ns:GetModule("TooltipScanner") or false
-    end
-    return _tooltipScannerCached or nil
-end
-
--- Populate cachedItemCharges for a slot whose button was just (re)rendered via
--- ItemButton:SetItem. Stores number, false (scanned/no charges), or nil (cleared).
 local function CacheChargesForSlot(slotKey, bagID, slot)
-    if not Database:GetSetting("showCharges") then
-        cachedItemCharges[slotKey] = nil
-        return
-    end
-    local TS = GetTooltipScanner()
-    if not TS then
-        cachedItemCharges[slotKey] = nil
-        return
-    end
-    cachedItemCharges[slotKey] = TS:GetCharges(bagID, slot) or false
+    ItemCharges.CacheForSlot(cachedItemCharges, slotKey, bagID, slot)
 end
 
--- Refresh the chargesText overlay on a button whose item didn't change identity
--- but may have had its charge count change. Short-circuits if the slot is known
--- to have no charges, so this is free for non-charge items.
 local function RefreshChargesForReusedButton(button, bagID, slot, slotKey)
-    local cachedCharges = cachedItemCharges[slotKey]
-    if cachedCharges == false then return end
-    if not Database:GetSetting("showCharges") then return end
-    local TS = GetTooltipScanner()
-    if not TS then return end
-    local newCharges = TS:GetCharges(bagID, slot) or false
-    if newCharges == cachedCharges then return end
-    cachedItemCharges[slotKey] = newCharges
-    if button.chargesText then
-        if type(newCharges) == "number" and newCharges > 0 then
-            button.chargesText:SetText("x" .. newCharges)
-            button.chargesText:Show()
-        else
-            button.chargesText:Hide()
-        end
-    end
+    ItemCharges.RefreshReusedButton(cachedItemCharges, button, bagID, slot, slotKey)
 end
 
 -- Hidden frame to reparent Blizzard bank UI
@@ -223,15 +176,10 @@ end
 -- Category Header Pool (uses shared CategoryHeaderPool module)
 -------------------------------------------------
 
-local function AcquireCategoryHeader(parent)
-    return CategoryHeaderPool:Acquire(parent)
-end
-
 local function ReleaseAllCategoryHeaders()
     if frame and frame.container then
         CategoryHeaderPool:ReleaseAll(frame.container)  -- Pass owner to release only this frame's headers
     end
-    categoryHeaders = {}
 end
 
 -------------------------------------------------
@@ -650,7 +598,7 @@ local function CreateSideTab(parent, index, isAllTab)
 
         if self.tabIndex == 0 then
             -- "All Tabs" - show combined total
-            GameTooltip:SetText(ns.L["TOOLTIP_BANK_ALL_TABS"] or "All Tabs")
+            GameTooltip:SetText(ns.L["TOOLTIP_BANK_ALL_TABS"])
             if scanner then
                 local totalSlots, occupiedSlots = 0, 0
                 local bankType = scanner:GetCurrentBankType()
@@ -679,7 +627,7 @@ local function CreateSideTab(parent, index, isAllTab)
             if self.tabName then
                 GameTooltip:SetText(self.tabName)
             else
-                GameTooltip:SetText(string.format(ns.L["TOOLTIP_BANK_TAB"] or "Tab %d", self.tabIndex))
+                GameTooltip:SetText(string.format(ns.L["TOOLTIP_BANK_TAB"], self.tabIndex))
             end
             if scanner then
                 local containerID = scanner:GetTabContainerID(self.tabIndex)
@@ -698,7 +646,7 @@ local function CreateSideTab(parent, index, isAllTab)
         end
         -- Right-click hint for non-All tabs when bank is open
         if self.tabIndex > 0 and RetailBankScanner and RetailBankScanner:IsBankOpen() then
-            GameTooltip:AddLine(ns.L["GUILD_BANK_RIGHT_CLICK_EDIT"] or "Right-click to edit", 0.5, 0.5, 0.5)
+            GameTooltip:AddLine(ns.L["GUILD_BANK_RIGHT_CLICK_EDIT"], 0.5, 0.5, 0.5)
         end
         GameTooltip:Show()
 
@@ -806,7 +754,7 @@ local function CreatePurchaseTab(parent, bankTypeEnum)
 
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText(ns.L["TOOLTIP_PURCHASE_TAB"] or "Purchase New Tab")
+        GameTooltip:SetText(ns.L["TOOLTIP_PURCHASE_TAB"])
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function()
@@ -974,7 +922,7 @@ function BankFrame:ShowSideTabs(characterFullName, bankType)
                 table.insert(tabs, {
                     index = tabData.index,
                     containerID = tabData.containerID,
-                    name = tabData.name or (isWarband and string.format(ns.L["WARBAND_TAB_NUMBER"], tabData.index) or string.format(ns.L["TOOLTIP_BANK_TAB"] or "Tab %d", tabData.index)),
+                    name = tabData.name or (isWarband and string.format(ns.L["WARBAND_TAB_NUMBER"], tabData.index) or string.format(ns.L["TOOLTIP_BANK_TAB"], tabData.index)),
                     icon = tabData.icon or TAB_ICON_DEFAULT,  -- Use tab's actual icon
                 })
             end
@@ -1039,7 +987,7 @@ function BankFrame:ShowSideTabs(characterFullName, bankType)
                     containerID = containerID,
                     name = isWarband
                         and string.format(ns.L["WARBAND_TAB_NUMBER"], i)
-                        or string.format(ns.L["TOOLTIP_BANK_TAB"] or "Tab %d", i),
+                        or string.format(ns.L["TOOLTIP_BANK_TAB"], i),
                     icon = TAB_ICON_DEFAULT,
                 })
             end
@@ -1055,7 +1003,7 @@ function BankFrame:ShowSideTabs(characterFullName, bankType)
                     table.insert(tabs, {
                         index = i,
                         containerID = containerID,
-                        name = string.format(ns.L["TOOLTIP_BANK_TAB"] or "Tab %d", i),
+                        name = string.format(ns.L["TOOLTIP_BANK_TAB"], i),
                         icon = TAB_ICON_DEFAULT,
                     })
                 end
@@ -1125,7 +1073,7 @@ function BankFrame:ShowSideTabs(characterFullName, bankType)
     if not tabs or #tabs == 0 then
         tabs = {{
             index = 1,
-            name = isWarband and "Warband Tab 1" or string.format(ns.L["TOOLTIP_BANK_TAB"] or "Tab %d", 1),
+            name = isWarband and "Warband Tab 1" or string.format(ns.L["TOOLTIP_BANK_TAB"], 1),
             icon = TAB_ICON_DEFAULT,
         }}
     end
@@ -1707,7 +1655,7 @@ local function RenderOneBankOp(op, st)
     local layout = op.layout
     if op.isHeader then
         local section = layout.section
-        local header = AcquireCategoryHeader(frame.container)
+        local header = CategoryHeaderPool:Acquire(frame.container)
         header:SetWidth(st.contentWidth)
         header:ClearAllPoints()
         header:SetPoint("TOPLEFT", frame.container, "TOPLEFT", 0, layout.headerY)
@@ -1724,7 +1672,6 @@ local function RenderOneBankOp(op, st)
         header.line:Show()
         header.categoryId = "Tab_" .. section.tabIndex
         header:EnableMouse(false)
-        table.insert(categoryHeaders, header)
         return
     end
 
@@ -1920,12 +1867,8 @@ function BankFrame:Refresh()
     cachedItemCharges = {}
     cachedItemCategory = {}
     buttonsByItemKey = {}
-    categoryViewItems = {}
-    lastCategoryLayout = nil
-    lastTotalItemCount = 0
     pseudoItemButtons = {}
     layoutCached = false
-    lastLayoutSettings = nil
 
     local isViewingCached = viewingCharacter ~= nil
     local isBankOpen = BankScanner:IsBankOpen()
@@ -2370,7 +2313,7 @@ function BankFrame:RefreshSplitView(bank, bagsToShow, settings, hasSearch, isRea
 
     for _, section in ipairs(layout.sections) do
         -- Create header with bag icon + name
-        local header = AcquireCategoryHeader(frame.container)
+        local header = CategoryHeaderPool:Acquire(frame.container)
         header:SetWidth(section.width)
         header:ClearAllPoints()
         header:SetPoint("TOPLEFT", frame.container, "TOPLEFT", section.x, section.headerY)
@@ -2397,7 +2340,6 @@ function BankFrame:RefreshSplitView(bank, bagsToShow, settings, hasSearch, isRea
 
         header.line:Show()
         header:EnableMouse(false)
-        table.insert(categoryHeaders, header)
 
         -- Render item slots for this bag
         local bagID = section.bagID
@@ -2695,7 +2637,7 @@ function BankFrame:RefreshCategoryView(bank, bagsToShow, settings, hasSearch, is
     local layout = LayoutEngine:CalculateCategoryPositions(sections, settings)
 
     for _, headerInfo in ipairs(layout.headers) do
-        local header = AcquireCategoryHeader(frame.container)
+        local header = CategoryHeaderPool:Acquire(frame.container)
         header:SetWidth(headerInfo.width)
         header:ClearAllPoints()
         header:SetPoint("TOPLEFT", frame.container, "TOPLEFT", headerInfo.x, headerInfo.y)
@@ -2789,8 +2731,6 @@ function BankFrame:RefreshCategoryView(bank, bagsToShow, settings, hasSearch, is
                 end
             end
         end)
-
-        table.insert(categoryHeaders, header)
     end
 
     -- Reset last button tracking for drop indicator
@@ -2905,13 +2845,9 @@ function BankFrame:ReleaseHeld()
     cachedItemCharges = {}
     cachedItemCategory = {}
     buttonsByItemKey = {}
-    categoryViewItems = {}
-    lastCategoryLayout = nil
-    lastTotalItemCount = 0
     pseudoItemButtons = {}
     itemButtons = {}
     layoutCached = false
-    lastLayoutSettings = nil
     lastRenderSig = nil
 end
 
@@ -3087,10 +3023,6 @@ function BankFrame:ViewCharacter(fullName, charData)
 
     UpdateFrameAppearance(true)  -- Refresh below restyles buttons
     self:Refresh()
-end
-
-function BankFrame:IsViewingCached()
-    return viewingCharacter ~= nil or not BankScanner:IsBankOpen()
 end
 
 -- Incremental update: only update changed slots without full layout recalculation
@@ -3880,12 +3812,8 @@ function BankFrame:RestackAndClean()
                     cachedItemCharges = {}
                     cachedItemCategory = {}
                     buttonsByItemKey = {}
-                    categoryViewItems = {}
-                    lastCategoryLayout = nil
-                    lastTotalItemCount = 0
                     pseudoItemButtons = {}
                     layoutCached = false
-                    lastLayoutSettings = nil
 
                     -- Rescan and refresh
                     BankScanner:ScanAllBank()
@@ -4021,7 +3949,7 @@ local function ApplyItemInfoRefresh()
                     bagData.slots[oldData.slot] = newData
                 end
                 if CategoryManager and not needsRelayout then
-                    local slotKey = GetSlotKey(oldData.bagID, oldData.slot)
+                    local slotKey = Utils:GetSlotKey(oldData.bagID, oldData.slot)
                     local prevCategory = cachedItemCategory[slotKey]
                     -- Soul/Quiver items are pinned to their section by bag type,
                     -- not by rules (see the override in IncrementalUpdate), so

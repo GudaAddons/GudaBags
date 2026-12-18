@@ -133,9 +133,4 @@ function Select:Create(parent, config)
     return container
 end
 
--- Global function to close any open dropdown
-function Select:CloseAll()
-    CloseDropDownMenus()
-end
-
 return Select

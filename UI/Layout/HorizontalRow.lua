@@ -23,15 +23,6 @@ function HorizontalRow:Create(parent, config)
         return child
     end
 
-    function container:AddChildren(...)
-        for i = 1, select("#", ...) do
-            local child = select(i, ...)
-            table.insert(children, child)
-            child:SetParent(container)
-        end
-        self:Layout()
-    end
-
     function container:Clear()
         for _, child in ipairs(children) do
             child:Hide()

@@ -418,12 +418,6 @@ function Database:GetPinnedSlotSet()
     return GudaBags_CharDB.pinnedSlots
 end
 
-function Database:ClearPinnedSlots()
-    if GudaBags_CharDB then
-        GudaBags_CharDB.pinnedSlots = {}
-    end
-end
-
 -------------------------------------------------
 -- Locked Items (per-character, itemID-based)
 -------------------------------------------------
@@ -452,18 +446,6 @@ end
 function Database:IsItemMarkedJunk(itemID)
     if not itemID or not GudaBags_CharDB or not GudaBags_CharDB.markedJunk then return false end
     return GudaBags_CharDB.markedJunk[itemID] or false
-end
-
-function Database:ToggleItemMarkedJunk(itemID)
-    if not itemID or not GudaBags_CharDB then return false end
-    GudaBags_CharDB.markedJunk = GudaBags_CharDB.markedJunk or {}
-    if GudaBags_CharDB.markedJunk[itemID] then
-        GudaBags_CharDB.markedJunk[itemID] = nil
-        return false
-    else
-        GudaBags_CharDB.markedJunk[itemID] = true
-        return true
-    end
 end
 
 function Database:SetItemMarkedJunk(itemID, marked)
@@ -662,12 +644,6 @@ function Database:GetBankTabs(fullName)
     return nil
 end
 
--- Check if bank data is from Retail (has tabs)
-function Database:IsRetailBank(fullName)
-    local bankData = self:GetBank(fullName)
-    return bankData and bankData.isRetail == true
-end
-
 -------------------------------------------------
 -- Warband Bank (Account-wide storage for Retail)
 -------------------------------------------------
@@ -749,15 +725,6 @@ function Database:ScanAndSaveEquipment()
     InvalidateItemCounts()
 end
 
-function Database:GetEquipment(fullName)
-    fullName = fullName or GetPlayerFullName()
-    local charData = GudaBags_DB.characters[fullName]
-    if charData then
-        return charData.equipped or {}
-    end
-    return {}
-end
-
 -------------------------------------------------
 -- Guild Bank (TBC and later)
 -------------------------------------------------
@@ -780,37 +747,6 @@ function Database:GetGuildBank(guildName)
     if not guildName then return nil end
 
     return GudaBags_DB.guildBanks[guildName]
-end
-
-function Database:GetNormalizedGuildBank(guildName)
-    local guildBankData = self:GetGuildBank(guildName)
-    if not guildBankData then return nil end
-
-    if not guildBankData.tabs then return nil end
-
-    -- Normalize tab data (numeric keys may be stored as strings in SavedVariables)
-    local normalized = {}
-    for tabKey, tabData in pairs(guildBankData.tabs) do
-        if type(tabData) == "table" then
-            local normalizedTabIndex = tonumber(tabKey) or tabKey
-            local normalizedTab = {
-                tabIndex = tabData.tabIndex,
-                name = tabData.name,
-                icon = tabData.icon,
-                numSlots = tabData.numSlots,
-                freeSlots = tabData.freeSlots,
-                slots = {},
-            }
-            if tabData.slots then
-                for slotKey, slotData in pairs(tabData.slots) do
-                    normalizedTab.slots[tonumber(slotKey) or slotKey] = slotData
-                end
-            end
-            normalized[normalizedTabIndex] = normalizedTab
-        end
-    end
-
-    return normalized
 end
 
 function Database:GetGuildBankTabInfo(guildName)
@@ -975,15 +911,6 @@ function Database:GetVisibleCharacters(sameFactionOnly, sameRealmOnly)
         end
     end
     return filtered
-end
-
-function Database:GetTotalMoney(sameFactionOnly, sameRealmOnly)
-    local total = 0
-    local characters = self:GetAllCharacters(sameFactionOnly, sameRealmOnly)
-    for _, char in ipairs(characters) do
-        total = total + (char.money or 0)
-    end
-    return total
 end
 
 function Database:IsGoldBlacklisted(fullName)
@@ -1185,11 +1112,6 @@ end
 -- Database API Methods
 -------------------------------------------------
 
--- Check if the database is fully initialized
-function Database:IsInitialized()
-    return GudaBags_DB ~= nil and GudaBags_CharDB ~= nil
-end
-
 -- Get all character data (for slash commands)
 function Database:GetAllCharacterData()
     if not GudaBags_DB or not GudaBags_DB.characters then
@@ -1204,15 +1126,6 @@ function Database:GetGlobalSetting(key)
         return nil
     end
     return GudaBags_DB.settings[key]
-end
-
--- Set a global setting
-function Database:SetGlobalSetting(key, value)
-    if not GudaBags_DB then return end
-    if not GudaBags_DB.settings then
-        GudaBags_DB.settings = {}
-    end
-    GudaBags_DB.settings[key] = value
 end
 
 Events:OnAddonLoaded(function()

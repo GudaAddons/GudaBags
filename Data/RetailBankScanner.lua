@@ -98,13 +98,6 @@ function RetailBankScanner:SetCurrentBankType(bankType)
     currentBankType = bankType
 end
 
-function RetailBankScanner:GetBankTypeName(bankType)
-    if bankType == BANK_TYPE_ACCOUNT then
-        return "Warband Bank"
-    end
-    return "Bank"
-end
-
 -- Does this account actually HAVE a warband bank? One function owns the question.
 --
 -- Constants.WARBAND_BANK_ACTIVE is not that question. It only says the client
@@ -132,22 +125,6 @@ function RetailBankScanner:IsWarbandBankAvailable()
     end
 
     return (Constants.WARBAND_BANK_ACTIVE and true) or false
-end
-
-function RetailBankScanner:GetAvailableBankTypes()
-    local types = {
-        { type = BANK_TYPE_CHARACTER, name = ns.L["BANK_TITLE_CHARACTER"], icon = "Interface\\Icons\\INV_Misc_Bag_10_Blue" },
-    }
-
-    if self:IsWarbandBankAvailable() then
-        table.insert(types, {
-            type = BANK_TYPE_ACCOUNT,
-            name = ns.L["BANK_TITLE_WARBAND"],
-            icon = "Interface\\Icons\\INV_Misc_Bag_17",
-        })
-    end
-
-    return types
 end
 
 -------------------------------------------------
@@ -252,31 +229,6 @@ function RetailBankScanner:SetSelectedTab(tabIndex)
     end
 end
 
--- Check if a container belongs to a specific tab
--- In modern Retail, each tab IS a container, so we just check container IDs
-function RetailBankScanner:ContainerBelongsToTab(containerID, tabIndex, bankType)
-    bankType = bankType or currentBankType
-
-    if tabIndex == 0 then
-        return true  -- All tabs
-    end
-
-    local tabContainerID = self:GetTabContainerID(tabIndex, bankType)
-    return containerID == tabContainerID
-end
-
--- Check if bank tabs are active (modern Retail)
-function RetailBankScanner:AreBankTabsActive()
-    return Constants.CHARACTER_BANK_TABS_ACTIVE == true
-end
-
-function RetailBankScanner:CanPurchaseTab(bankType)
-    if not C_Bank or not C_Bank.CanPurchaseBankTab then
-        return false
-    end
-    return C_Bank.CanPurchaseBankTab(bankType)
-end
-
 function RetailBankScanner:GetTabPurchaseCost(bankType)
     if not C_Bank then return nil end
     -- Use newer API (TWW 11.1+) with fallback to older API
@@ -287,17 +239,6 @@ function RetailBankScanner:GetTabPurchaseCost(bankType)
         return C_Bank.FetchNextPurchasableBankTabCost(bankType)
     end
     return nil
-end
-
-function RetailBankScanner:PurchaseTab(bankType)
-    if not C_Bank or not C_Bank.PurchaseBankTab then
-        return false
-    end
-    if isBankOpen and self:CanPurchaseTab(bankType) then
-        C_Bank.PurchaseBankTab(bankType)
-        return true
-    end
-    return false
 end
 
 -------------------------------------------------
@@ -365,30 +306,6 @@ function RetailBankScanner:GetBankContainerIDs(bankType, tabIndex)
     end
 
     return containerIDs
-end
-
--- Get the number of purchased bank tabs
-function RetailBankScanner:GetPurchasedTabCount(bankType)
-    bankType = bankType or currentBankType
-    local count = 0
-
-    if bankType == BANK_TYPE_CHARACTER then
-        if Constants.CHARACTER_BANK_TABS_ACTIVE then
-            for _, tabContainerID in ipairs(Constants.CHARACTER_BANK_TAB_IDS or {}) do
-                if C_Container.GetContainerNumSlots(tabContainerID) > 0 then
-                    count = count + 1
-                end
-            end
-        end
-    elseif bankType == BANK_TYPE_ACCOUNT then
-        for _, tabContainerID in ipairs(Constants.WARBAND_BANK_TAB_IDS or {}) do
-            if C_Container.GetContainerNumSlots(tabContainerID) > 0 then
-                count = count + 1
-            end
-        end
-    end
-
-    return count
 end
 
 -- Get the container ID for a specific tab index
@@ -543,10 +460,6 @@ function RetailBankScanner:GetCachedBank(bankType)
     return cachedCharacterBank
 end
 
-function RetailBankScanner:GetDirtyBags()
-    return dirtyBags
-end
-
 -------------------------------------------------
 -- Slot Counts
 -------------------------------------------------
@@ -636,13 +549,6 @@ function RetailBankScanner:SaveToDatabase()
     end
 end
 
--- Load cached tab data from database
-function RetailBankScanner:LoadCachedTabs(bankData)
-    if bankData and bankData.tabs then
-        cachedBankTabs = bankData.tabs
-    end
-end
-
 -- Load cached warband bank data from database
 function RetailBankScanner:LoadCachedWarbandBank()
     local warbandData = Database:GetWarbandBank()
@@ -684,29 +590,6 @@ function RetailBankScanner:GetCloseWatchState()
 end
 
 -------------------------------------------------
--- Deposited Money (Warband Bank feature)
--------------------------------------------------
-
-function RetailBankScanner:GetDepositedMoney(bankType)
-    if not C_Bank or not C_Bank.FetchDepositedMoney then
-        return 0
-    end
-    return C_Bank.FetchDepositedMoney(bankType or BANK_TYPE_ACCOUNT) or 0
-end
-
-function RetailBankScanner:DepositMoney(amount)
-    if C_Bank and C_Bank.DepositMoney and isBankOpen then
-        C_Bank.DepositMoney(BANK_TYPE_ACCOUNT, amount)
-    end
-end
-
-function RetailBankScanner:WithdrawMoney(amount)
-    if C_Bank and C_Bank.WithdrawMoney and isBankOpen then
-        C_Bank.WithdrawMoney(BANK_TYPE_ACCOUNT, amount)
-    end
-end
-
--------------------------------------------------
 -- Legacy Compatibility (for BankScanner delegation)
 -------------------------------------------------
 
@@ -734,20 +617,6 @@ end
 
 function RetailBankScanner:PurchaseBankSlot()
     -- No-op on Retail
-end
-
-function RetailBankScanner:GetAllItems(bankType)
-    bankType = bankType or currentBankType
-    local cache = bankType == BANK_TYPE_ACCOUNT and cachedWarbandBank or cachedCharacterBank
-    local items = {}
-
-    for bagID, bagData in pairs(cache) do
-        for slot, itemData in pairs(bagData.slots) do
-            table.insert(items, itemData)
-        end
-    end
-
-    return items
 end
 
 -------------------------------------------------

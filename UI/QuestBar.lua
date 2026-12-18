@@ -9,6 +9,10 @@ local Events = ns:GetModule("Events")
 local Font = ns:GetModule("Font")
 local ItemButton = ns:GetModule("ItemButton")
 local Utils = ns:GetModule("Utils")
+local ItemBarShared = ns:GetModule("ItemBarShared")
+local FindItemInBags = ItemBarShared.FindItemInBags
+local UpdateButtonCooldown = ItemBarShared.UpdateButtonCooldown
+local GetMasqueRegions = ItemBarShared.GetMasqueRegions
 
 -- WoW: Forever has no global GetItemInfo/GetItemSpell; resolved in
 -- Compatibility/API.lua.
@@ -123,90 +127,22 @@ local function ScanForUsableQuestItems()
     return items
 end
 
-local function FindItemInBags(itemID)
-    for _, bagID in ipairs(Constants.BAG_IDS) do
-        local numSlots = C_Container.GetContainerNumSlots(bagID)
-        for slot = 1, numSlots do
-            local info = C_Container.GetContainerItemInfo(bagID, slot)
-            if info and info.itemID == itemID then
-                return bagID, slot, info
-            end
-        end
-    end
-    return nil, nil, nil
-end
-
-local function GetItemCount(itemID)
-    local count = 0
-    for _, bagID in ipairs(Constants.BAG_IDS) do
-        local numSlots = C_Container.GetContainerNumSlots(bagID)
-        for slot = 1, numSlots do
-            local info = C_Container.GetContainerItemInfo(bagID, slot)
-            if info and info.itemID == itemID then
-                count = count + (info.stackCount or 1)
-            end
-        end
-    end
-    return count
-end
-
 -- Bag index (itemID -> total count / first bag+slot) built in one pass over every
 -- slot and reused until the bags change. UpdateButton used to walk all slots twice
--- per button (count + location) on every bag and cooldown event.
+-- per button (count + location) on every bag and cooldown event. Every BAG_UPDATE
+-- and BAGS_UPDATED marks it dirty, so EnsureBagIndex() always returns fresh data.
 local indexCount, indexBag, indexSlot = {}, {}, {}
 local bagIndexDirty = true
 
 local function EnsureBagIndex()
     if not bagIndexDirty then return end
     bagIndexDirty = false
-    wipe(indexCount)
-    wipe(indexBag)
-    wipe(indexSlot)
-    for _, bagID in ipairs(Constants.BAG_IDS) do
-        local numSlots = C_Container.GetContainerNumSlots(bagID)
-        for slot = 1, numSlots do
-            local info = C_Container.GetContainerItemInfo(bagID, slot)
-            local itemID = info and info.itemID
-            if itemID then
-                indexCount[itemID] = (indexCount[itemID] or 0) + (info.stackCount or 1)
-                -- Same first-match order as FindItemInBags
-                if not indexBag[itemID] then
-                    indexBag[itemID] = bagID
-                    indexSlot[itemID] = slot
-                end
-            end
-        end
-    end
-end
-
-local function UpdateButtonCooldown(button, bagID, slot)
-    if bagID and slot then
-        local start, duration, enable = C_Container.GetContainerItemCooldown(bagID, slot)
-        if start and duration and duration > 0 and not ItemButton:IsGlobalCooldown(start, duration) then
-            button.cooldown:SetCooldown(start, duration)
-        else
-            button.cooldown:Clear()
-        end
-    else
-        button.cooldown:Clear()
-    end
+    ItemBarShared.BuildBagIndex(indexCount, indexBag, indexSlot)
 end
 
 -------------------------------------------------
 -- Button Creation
 -------------------------------------------------
-
--- Region map for Masque, used at both initial registration and on live resize
--- (UpdateSize re-registers each button at its new size to re-apply the skin).
-local function GetMasqueRegions(button)
-    return {
-        Icon = button.icon,
-        Cooldown = button.cooldown,
-        Normal = button:GetNormalTexture(),
-        Count = button.count,
-        Highlight = button.highlight,
-    }
-end
 
 local function CreateItemButton(parent, name, isMain)
     local buttonSize = GetButtonSize()
@@ -401,7 +337,8 @@ local function CreateFlyout(parent)
                         local activeItem = questItems[activeItemIndex]
                         if activeItem and mainButton then
                             local _, _, _, _, _, _, _, _, _, itemTexture = GetItemInfo(activeItem.itemID)
-                            local count = GetItemCount(activeItem.itemID)
+                            EnsureBagIndex()
+                            local count = indexCount[activeItem.itemID] or 0
                             mainButton.itemID = activeItem.itemID
                             mainButton.icon:SetTexture(itemTexture or activeItem.texture)
                             if count > 1 then
@@ -410,7 +347,7 @@ local function CreateFlyout(parent)
                             else
                                 mainButton.count:Hide()
                             end
-                            local bagID, slot = FindItemInBags(activeItem.itemID)
+                            local bagID, slot = indexBag[activeItem.itemID], indexSlot[activeItem.itemID]
                             mainButton.bagID = bagID
                             mainButton.slotID = slot
                             if bagID and slot then
@@ -679,10 +616,6 @@ function QuestBar:ShowFlyout()
     else
         HideFlyoutFrame()
     end
-end
-
-function QuestBar:HideFlyout()
-    HideFlyoutFrame()
 end
 
 function QuestBar:Refresh()
@@ -1005,18 +938,6 @@ function QuestBar:UpdateSize()
     end
 
     self:Refresh()
-end
-
-function QuestBar:UseActiveItem()
-    if #questItems == 0 then return end
-
-    local activeItem = questItems[activeItemIndex]
-    if not activeItem then return end
-
-    local bagID, slot = FindItemInBags(activeItem.itemID)
-    if bagID and slot then
-        C_Container.UseContainerItem(bagID, slot)
-    end
 end
 
 -------------------------------------------------

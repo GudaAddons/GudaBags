@@ -628,11 +628,6 @@ local function StyleCloseButton(btn, useMetal)
     end
 end
 
---- Public wrapper for StyleCloseButton
-function Theme:StyleCloseButton(btn, useMetal)
-    StyleCloseButton(btn, useMetal)
-end
-
 -- Flat theme close button: a plain "x" drawn as two thin lines, so it renders on
 -- every client and in every font (a "×" glyph is missing from some CJK fonts).
 local FLAT_CLOSE_COLOR = {0.75, 0.75, 0.75, 1}

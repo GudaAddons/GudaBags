@@ -15,8 +15,6 @@ local Events = ns:GetModule("Events")
 local Font = ns:GetModule("Font")
 local ItemButton = ns:GetModule("ItemButton")
 local SearchBar = ns:GetModule("SearchBar")
-local LayoutEngine = ns:GetModule("BagFrame.LayoutEngine")
-local Utils = ns:GetModule("Utils")
 local CategoryHeaderPool = ns:GetModule("CategoryHeaderPool")
 local Theme = ns:GetModule("Theme")
 
@@ -255,17 +253,17 @@ local function CreateSideTab(parent, index, isAllTab)
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
         if self.tabIndex == 0 then
-            GameTooltip:SetText(ns.L["TOOLTIP_GUILD_ALL_TABS"] or "All Tabs")
+            GameTooltip:SetText(ns.L["TOOLTIP_GUILD_ALL_TABS"])
         elseif self.tabName then
             GameTooltip:SetText(self.tabName)
             -- Show right-click hint if player can edit this tab
             if GuildBankScanner and GuildBankScanner:IsGuildBankOpen() then
                 if CanEditGuildBankTabInfo and CanEditGuildBankTabInfo(self.tabIndex) then
-                    GameTooltip:AddLine(ns.L["GUILD_BANK_RIGHT_CLICK_EDIT"] or "Right-click to edit", 0.5, 0.5, 0.5)
+                    GameTooltip:AddLine(ns.L["GUILD_BANK_RIGHT_CLICK_EDIT"], 0.5, 0.5, 0.5)
                 end
             end
         else
-            GameTooltip:SetText(string.format(ns.L["TOOLTIP_GUILD_TAB"] or "Tab %d", self.tabIndex))
+            GameTooltip:SetText(string.format(ns.L["TOOLTIP_GUILD_TAB"], self.tabIndex))
         end
         GameTooltip:Show()
 
@@ -330,7 +328,7 @@ local function CreateSideTab(parent, index, isAllTab)
                 end
 
                 if not CanEditGuildBankTabInfo or not CanEditGuildBankTabInfo(self.tabIndex) then
-                    UIErrorsFrame:AddMessage(ns.L["GUILD_BANK_NO_EDIT_PERMISSION"] or "You do not have permission to edit this tab", 1.0, 0.1, 0.1, 1.0)
+                    UIErrorsFrame:AddMessage(ns.L["GUILD_BANK_NO_EDIT_PERMISSION"], 1.0, 0.1, 0.1, 1.0)
                     return
                 end
 
@@ -415,7 +413,7 @@ local function CreatePurchaseTab(parent)
 
     button:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_LEFT")
-        GameTooltip:SetText(ns.L["GUILD_BANK_PURCHASE_TAB"] or "Purchase New Tab")
+        GameTooltip:SetText(ns.L["GUILD_BANK_PURCHASE_TAB"])
         GameTooltip:Show()
     end)
 
@@ -460,7 +458,7 @@ function GuildBankFrame:ShowSideTabs()
         for i = 1, numTabs do
             table.insert(tabs, {
                 index = i,
-                name = string.format(ns.L["TOOLTIP_GUILD_TAB"] or "Tab %d", i),
+                name = string.format(ns.L["TOOLTIP_GUILD_TAB"], i),
                 icon = "Interface\\Icons\\INV_Misc_Bag_10",
             })
         end
@@ -666,7 +664,7 @@ function GuildBankFrame:RefreshPurchasePrompt()
     if frame.purchasePrompt then
         -- Update tabs count text
         frame.purchasePrompt.tabsText:SetText(string.format(
-            ns.L["GUILD_BANK_TABS_PURCHASED"] or "(%d/%d tabs purchased)",
+            ns.L["GUILD_BANK_TABS_PURCHASED"],
             numTabs,
             Constants.GUILD_BANK_MAX_TABS or 6
         ))
@@ -879,13 +877,13 @@ local function CreateGuildBankFrame()
     local emptyText = emptyMessage:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     emptyText:SetPoint("CENTER", emptyMessage, "CENTER", 0, 10)
     emptyText:SetTextColor(0.6, 0.6, 0.6)
-    emptyText:SetText(ns.L["GUILD_BANK_NO_DATA"] or "No guild bank data")
+    emptyText:SetText(ns.L["GUILD_BANK_NO_DATA"])
     emptyMessage.text = emptyText
 
     local emptyHint = emptyMessage:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     emptyHint:SetPoint("TOP", emptyText, "BOTTOM", 0, -8)
     emptyHint:SetTextColor(0.5, 0.5, 0.5)
-    emptyHint:SetText(ns.L["GUILD_BANK_VISIT"] or "Visit your guild vault to cache items")
+    emptyHint:SetText(ns.L["GUILD_BANK_VISIT"])
     emptyMessage.hint = emptyHint
 
     f.emptyMessage = emptyMessage
@@ -899,7 +897,7 @@ local function CreateGuildBankFrame()
     local promptText = purchasePrompt:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     promptText:SetPoint("CENTER", purchasePrompt, "CENTER", 0, 60)
     promptText:SetTextColor(1, 0.82, 0)  -- Gold
-    promptText:SetText(ns.L["GUILD_BANK_PURCHASE_PROMPT"] or "Do you wish to purchase this tab?")
+    promptText:SetText(ns.L["GUILD_BANK_PURCHASE_PROMPT"])
     purchasePrompt.promptText = promptText
 
     -- Tabs purchased text
@@ -917,7 +915,7 @@ local function CreateGuildBankFrame()
     local costLabel = costFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     costLabel:SetPoint("RIGHT", costFrame, "CENTER", -4, 0)
     costLabel:SetTextColor(0.8, 0.8, 0.8)
-    costLabel:SetText(ns.L["GUILD_BANK_COST"] or "Cost:")
+    costLabel:SetText(ns.L["GUILD_BANK_COST"])
     purchasePrompt.costLabel = costLabel
 
     local costValue = costFrame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
@@ -929,7 +927,7 @@ local function CreateGuildBankFrame()
     local purchaseBtn = CreateFrame("Button", "GudaGuildBankPurchaseBtn", purchasePrompt, "UIPanelButtonTemplate")
     purchaseBtn:SetSize(120, 28)
     purchaseBtn:SetPoint("TOP", costFrame, "BOTTOM", 0, -20)
-    purchaseBtn:SetText(ns.L["GUILD_BANK_PURCHASE"] or "Purchase")
+    purchaseBtn:SetText(ns.L["GUILD_BANK_PURCHASE"])
     purchaseBtn:SetScript("OnClick", function()
         -- Call the purchase function
         if BuyGuildBankTab then
@@ -941,7 +939,7 @@ local function CreateGuildBankFrame()
         local playerMoney = GetMoney and GetMoney() or 0
         if tabCost > 0 and playerMoney < tabCost then
             GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            GameTooltip:SetText(ns.L["GUILD_BANK_NOT_ENOUGH_GOLD"] or "Not enough gold", 1, 0.3, 0.3)
+            GameTooltip:SetText(ns.L["GUILD_BANK_NOT_ENOUGH_GOLD"], 1, 0.3, 0.3)
             GameTooltip:Show()
         end
     end)
@@ -954,7 +952,7 @@ local function CreateGuildBankFrame()
     local noPermText = purchasePrompt:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     noPermText:SetPoint("TOP", costFrame, "BOTTOM", 0, -20)
     noPermText:SetTextColor(1, 0.3, 0.3)  -- Red
-    noPermText:SetText(ns.L["GUILD_BANK_NO_PERMISSION"] or "You don't have permission to purchase tabs")
+    noPermText:SetText(ns.L["GUILD_BANK_NO_PERMISSION"])
     noPermText:Hide()
     purchasePrompt.noPermText = noPermText
 

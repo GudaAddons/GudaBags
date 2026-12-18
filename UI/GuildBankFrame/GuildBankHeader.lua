@@ -80,7 +80,7 @@ local function CreateHeader(parent)
     local title = titleBar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     Font:Override(title)
     title:SetPoint("CENTER", titleBar, "CENTER", 0, 0)
-    title:SetText(guildName .. (L["TITLE_GUILD_BANK"] or "'s Guild Bank"))
+    title:SetText(guildName .. L["TITLE_GUILD_BANK"])
     title:SetTextColor(0, 0.8, 0.4)  -- Green-ish color for guild
     title:SetShadowOffset(1, -1)
     title:SetShadowColor(0, 0, 0, 1)
@@ -160,9 +160,9 @@ function GuildBankHeader:SetGuildName(guildName)
     if not frame or not frame.title then return end
 
     if guildName then
-        frame.title:SetText(guildName .. (L["TITLE_GUILD_BANK"] or "'s Guild Bank"))
+        frame.title:SetText(guildName .. L["TITLE_GUILD_BANK"])
     else
-        frame.title:SetText(L["TITLE_GUILD_BANK"] or "Guild Bank")
+        frame.title:SetText(L["TITLE_GUILD_BANK"])
     end
 end
 

@@ -543,7 +543,6 @@ Constants.DEFAULTS = {
     showEquipSetCategories = true,  -- Show equipment set items as named categories
     mergedGroups = {},  -- Per-group merge settings: { ["Main"] = true, ["Other"] = false }
     recentDuration = 15,  -- Minutes items stay in Recent category
-    showSoulBag = true,  -- Show soul bag in single view (Warlock only)
     hideQuiverItems = false,  -- Hide arrow/bullet items in category view (Hunter only)
     autoOpenBags = true,  -- Auto open bags when interacting with mail, trade, AH, bank, guild bank
     autoCloseBags = true,  -- Auto close bags when ending those interactions
@@ -701,7 +700,7 @@ function Constants.GetFontOptions()
 
     -- The client's own standard font first: always valid for this locale.
     local L = ns.L
-    add(STANDARD_TEXT_FONT, (L and L["SETTINGS_SORT_DEFAULT"]) or "Default")
+    add(STANDARD_TEXT_FONT, L["SETTINGS_SORT_DEFAULT"])
 
     for _, entry in ipairs(FONT_CANDIDATES[GetLocale()] or FONT_CANDIDATES_LATIN) do
         add(entry[1], entry[2])

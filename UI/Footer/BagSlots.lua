@@ -84,9 +84,9 @@ local function CreateBagSlotButton(parent, bagID, bagSlotSize)
         if viewType == "single" and not viewingCharacter and self.bagID ~= 0 then
             local isHidden = IsBagHidden(self.bagID)
             if isHidden then
-                GameTooltip:AddLine(ns.L["RIGHT_CLICK_SHOW_BAG"] or "Right-click to show bag", 0.7, 0.7, 0.7)
+                GameTooltip:AddLine(ns.L["RIGHT_CLICK_SHOW_BAG"], 0.7, 0.7, 0.7)
             else
-                GameTooltip:AddLine(ns.L["RIGHT_CLICK_HIDE_BAG"] or "Right-click to hide bag", 0.7, 0.7, 0.7)
+                GameTooltip:AddLine(ns.L["RIGHT_CLICK_HIDE_BAG"], 0.7, 0.7, 0.7)
             end
         end
         GameTooltip:Show()

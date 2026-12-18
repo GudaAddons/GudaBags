@@ -236,10 +236,6 @@ function BagScanner:GetCachedBags()
     return cachedBags
 end
 
-function BagScanner:GetDirtyBags()
-    return dirtyBags
-end
-
 function BagScanner:GetTotalSlots()
     local total = 0
     local free = 0
@@ -319,18 +315,6 @@ function BagScanner:GetDetailedSlotCounts()
     end
 
     return regularTotal, regularFree, specialBags
-end
-
-function BagScanner:GetAllItems()
-    local items = {}
-
-    for bagID, bagData in pairs(cachedBags) do
-        for slot, itemData in pairs(bagData.slots) do
-            table.insert(items, itemData)
-        end
-    end
-
-    return items
 end
 
 function BagScanner:SaveToDatabase()

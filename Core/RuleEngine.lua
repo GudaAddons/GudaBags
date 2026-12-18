@@ -3,8 +3,6 @@ local addonName, ns = ...
 local RuleEngine = {}
 ns:RegisterModule("RuleEngine", RuleEngine)
 
-local Constants = ns.Constants
-
 -------------------------------------------------
 -- Rule Evaluator Registry
 -------------------------------------------------
@@ -13,18 +11,6 @@ local evaluators = {}
 
 function RuleEngine:RegisterEvaluator(ruleType, evaluatorFunc)
     evaluators[ruleType] = evaluatorFunc
-end
-
-function RuleEngine:GetEvaluator(ruleType)
-    return evaluators[ruleType]
-end
-
-function RuleEngine:GetRegisteredTypes()
-    local types = {}
-    for ruleType in pairs(evaluators) do
-        table.insert(types, ruleType)
-    end
-    return types
 end
 
 -------------------------------------------------

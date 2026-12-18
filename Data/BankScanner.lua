@@ -141,10 +141,6 @@ function BankScanner:ScanDirtyBags(bagIDs)
     return cachedBank
 end
 
-function BankScanner:GetDirtyBags()
-    return dirtyBags
-end
-
 function BankScanner:GetCachedBank()
     local retailScanner = GetRetailScanner()
     if retailScanner then
@@ -228,18 +224,6 @@ function BankScanner:GetBagTypeFromFamily(bagFamily)
     if bit.band(bagFamily, 512) ~= 0 then return "Gem Bag" end
     if bit.band(bagFamily, 1024) ~= 0 then return "Mining Bag" end
     return "Special Bag"
-end
-
-function BankScanner:GetAllItems()
-    local items = {}
-
-    for bagID, bagData in pairs(cachedBank) do
-        for slot, itemData in pairs(bagData.slots) do
-            table.insert(items, itemData)
-        end
-    end
-
-    return items
 end
 
 function BankScanner:SaveToDatabase()

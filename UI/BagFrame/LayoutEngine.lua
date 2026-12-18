@@ -23,6 +23,28 @@ local function ResolveKeyringIcon(itemInfo, itemTexture)
     return itemInfo.iconFileID or itemTexture
 end
 
+-- One record shape for a live keyring slot, shared by CollectAllSlots and
+-- CollectItemsForCategoryView so the views cannot drift. classID/subClassID are
+-- locale-independent and drive the itemType rules; itemType/itemSubType are localized.
+local function BuildKeyringItemData(itemInfo, bagID, slot)
+    local itemName, _, _, _, _, itemType, itemSubType,
+          _, _, itemTexture, _, classID, subClassID = GetItemInfo(itemInfo.hyperlink or "")
+    return {
+        bagID = bagID,
+        slot = slot,
+        link = itemInfo.hyperlink,
+        texture = ResolveKeyringIcon(itemInfo, itemTexture),
+        count = itemInfo.stackCount or 1,
+        quality = itemInfo.quality or 0,
+        name = itemName or "",
+        itemType = itemType or "",
+        itemSubType = itemSubType or "",
+        classID = classID,
+        subClassID = subClassID,
+        locked = itemInfo.isLocked,
+    }
+end
+
 -- How many keyring slots single/split view draws: up to the last slot holding a
 -- key, so a 32-slot keyring with 2 keys is not a wall of empty cells. Gaps before
 -- the last key stay (slot positions are real container slots). An empty keyring
@@ -308,22 +330,7 @@ function LayoutEngine:CollectAllSlots(bagsToShow, bags, isViewingCached, unified
                         local itemInfo = C_Container.GetContainerItemInfo(bagID, slot)
                         local itemData = nil
                         if itemInfo then
-                            local itemName, _, itemQuality, _, _, itemType, itemSubType,
-                                  _, _, itemTexture, _, classID, subClassID = GetItemInfo(itemInfo.hyperlink or "")
-                            itemData = {
-                                bagID = bagID,
-                                slot = slot,
-                                link = itemInfo.hyperlink,
-                                texture = ResolveKeyringIcon(itemInfo, itemTexture),
-                                count = itemInfo.stackCount or 1,
-                                quality = itemInfo.quality or 0,
-                                name = itemName or "",
-                                itemType = itemType or "",
-                                itemSubType = itemSubType or "",
-                                classID = classID,
-                                subClassID = subClassID,
-                                locked = itemInfo.isLocked,
-                            }
+                            itemData = BuildKeyringItemData(itemInfo, bagID, slot)
                         end
                         table.insert(allSlots, {
                             bagID = bagID,
@@ -366,22 +373,7 @@ function LayoutEngine:CollectAllSlots(bagsToShow, bags, isViewingCached, unified
                         local itemInfo = C_Container.GetContainerItemInfo(bagID, slot)
                         local itemData = nil
                         if itemInfo then
-                            local itemName, _, itemQuality, _, _, itemType, itemSubType,
-                                  _, _, itemTexture, _, classID, subClassID = GetItemInfo(itemInfo.hyperlink or "")
-                            itemData = {
-                                bagID = bagID,
-                                slot = slot,
-                                link = itemInfo.hyperlink,
-                                texture = ResolveKeyringIcon(itemInfo, itemTexture),
-                                count = itemInfo.stackCount or 1,
-                                quality = itemInfo.quality or 0,
-                                name = itemName or "",
-                                itemType = itemType or "",
-                                itemSubType = itemSubType or "",
-                                classID = classID,
-                                subClassID = subClassID,
-                                locked = itemInfo.isLocked,
-                            }
+                            itemData = BuildKeyringItemData(itemInfo, bagID, slot)
                         end
                         table.insert(allSlots, {
                             bagID = bagID,
@@ -498,11 +490,6 @@ function LayoutEngine:CalculateButtonPositions(allSlots, settings)
     return positions
 end
 
--- Get section spacing constant
-function LayoutEngine:GetSectionSpacing()
-    return Constants.SECTION_SPACING
-end
-
 -------------------------------------------------
 -- Category View Support
 -------------------------------------------------
@@ -585,28 +572,10 @@ function LayoutEngine:CollectItemsForCategoryView(bagsToShow, bags, isViewingCac
                     for slot = 1, numSlots do
                         local itemInfo = C_Container.GetContainerItemInfo(bagID, slot)
                         if itemInfo then
-                            -- classID/subClassID are locale-independent and drive
-                            -- the itemType rules; itemType/itemSubType are localized.
-                            local itemName, _, itemQuality, _, _, itemType, itemSubType,
-                                  _, _, itemTexture, _, classID, subClassID = GetItemInfo(itemInfo.hyperlink or "")
-                            local itemData = {
-                                bagID = bagID,
-                                slot = slot,
-                                link = itemInfo.hyperlink,
-                                texture = ResolveKeyringIcon(itemInfo, itemTexture),
-                                count = itemInfo.stackCount or 1,
-                                quality = itemInfo.quality or 0,
-                                name = itemName or "",
-                                itemType = itemType or "",
-                                itemSubType = itemSubType or "",
-                                classID = classID,
-                                subClassID = subClassID,
-                                locked = itemInfo.isLocked,
-                            }
                             table.insert(items, {
                                 bagID = bagID,
                                 slot = slot,
-                                itemData = itemData,
+                                itemData = BuildKeyringItemData(itemInfo, bagID, slot),
                             })
                         end
                     end

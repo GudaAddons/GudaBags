@@ -3,7 +3,6 @@ local addonName, ns = ...
 local CategoryManager = {}
 ns:RegisterModule("CategoryManager", CategoryManager)
 
-local Constants = ns.Constants
 local DefaultCategories = ns.DefaultCategories
 
 -- Performance: Cache sorted categories by priority
@@ -38,16 +37,6 @@ end
 -------------------------------------------------
 -- Rule Evaluation (delegates to RuleEngine)
 -------------------------------------------------
-
-function CategoryManager:EvaluateRule(rule, itemData, bagID, slotID, isOtherChar)
-    local RuleEngine = ns:GetModule("RuleEngine")
-    if not RuleEngine then
-        return false
-    end
-
-    local context = RuleEngine:BuildContext(bagID, slotID, isOtherChar)
-    return RuleEngine:Evaluate(rule, itemData, context)
-end
 
 -- context: optional prebuilt RuleEngine context. CategorizeItem passes one built
 -- once per item rather than allocating a fresh table for every category it tries.
@@ -296,11 +285,6 @@ function CategoryManager:GetCategory(categoryId)
     return categories.definitions[categoryId]
 end
 
-function CategoryManager:GetCategoryOrder()
-    local categories = self:GetCategories()
-    return categories.order or {}
-end
-
 function CategoryManager:GetCategoriesByPriority()
     -- Return cached result if valid
     if cachedCategoriesByPriority then
@@ -332,7 +316,7 @@ function CategoryManager:InvalidatePriorityCache()
 end
 
 -- Generate cache key for item categorization
--- Uses itemLink + quality + bound status (same as GetItemKey in BagFrame), plus an
+-- Uses itemLink + quality + bound status (same as Utils:GetItemKey), plus an
 -- other-character marker: isBoE/isWarbound/restoreTag/isRecent/isJunk answer
 -- differently for an alt's copy of the same link.
 local function GetItemCacheKey(itemData, isOtherChar)
@@ -993,105 +977,6 @@ function CategoryManager:ToggleItemJunk(itemID)
     local nowJunk = not (Database and Database:IsItemMarkedJunk(itemID))
     self:SetItemJunk(itemID, nowJunk)
     return nowJunk
-end
-
--- Remove an item-specific assignment from a category
-function CategoryManager:RemoveItemFromCategory(itemID, categoryId)
-    if not itemID then return false end
-
-    local categories = self:GetCategories()
-    local removed = false
-
-    -- Remove from itemOverrides
-    if categories.itemOverrides and categories.itemOverrides[itemID] then
-        if not categoryId or categories.itemOverrides[itemID] == categoryId then
-            categories.itemOverrides[itemID] = nil
-            removed = true
-        end
-    end
-
-    -- Also check legacy itemID rules in category definitions
-    if categoryId then
-        -- Remove from specific category
-        local category = categories.definitions[categoryId]
-        if category and category.rules then
-            for i = #category.rules, 1, -1 do
-                local rule = category.rules[i]
-                if rule.type == "itemID" and rule.value == itemID then
-                    table.remove(category.rules, i)
-                    removed = true
-                end
-            end
-        end
-    else
-        -- Remove from all categories
-        for id, def in pairs(categories.definitions) do
-            if def.rules then
-                for i = #def.rules, 1, -1 do
-                    local rule = def.rules[i]
-                    if rule.type == "itemID" and rule.value == itemID then
-                        table.remove(def.rules, i)
-                        removed = true
-                    end
-                end
-            end
-        end
-    end
-
-    if removed then
-        self:SaveCategories(categories)
-        return true
-    end
-
-    return false
-end
-
--------------------------------------------------
--- Category Display Helpers
--------------------------------------------------
-
-function CategoryManager:GetEnabledCategories()
-    local categories = self:GetCategories()
-    local enabled = {}
-
-    for _, id in ipairs(categories.order) do
-        local def = categories.definitions[id]
-        if def and def.enabled and not def.hideControls then
-            table.insert(enabled, {
-                id = id,
-                name = def.name,
-                icon = def.icon,
-                priority = def.priority,
-            })
-        end
-    end
-
-    return enabled
-end
-
-function CategoryManager:CategorizeItems(items, isOtherChar)
-    local categorized = {}
-    local categories = self:GetCategories()
-
-    for _, id in ipairs(categories.order) do
-        local def = categories.definitions[id]
-        if def and def.enabled then
-            categorized[id] = {}
-        end
-    end
-
-    for _, item in ipairs(items) do
-        local categoryId = self:CategorizeItem(item.itemData, item.bagID, item.slotID, isOtherChar)
-        if categorized[categoryId] then
-            table.insert(categorized[categoryId], item)
-        else
-            if categorized["Miscellaneous"] then
-                table.insert(categorized["Miscellaneous"], item)
-            end
-        end
-    end
-
-    return categorized
 end
 
 do

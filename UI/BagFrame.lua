@@ -15,6 +15,7 @@ local SearchBar = ns:GetModule("SearchBar")
 local Header = ns:GetModule("Header")
 local BagClassifier = ns:GetModule("BagFrame.BagClassifier")
 local LayoutEngine = ns:GetModule("BagFrame.LayoutEngine")
+local ItemCharges = ns:GetModule("BagFrame.ItemCharges")
 local BlizzardBags = ns:GetModule("BlizzardBags")
 local Utils = ns:GetModule("Utils")
 
@@ -27,8 +28,6 @@ local Theme = ns:GetModule("Theme")
 
 local frame
 local itemButtons = {}
-local categoryHeaders = {}
-local isInitialized = false
 local viewingCharacter = nil -- nil = current character, or fullName string
 local usabilityStale = false -- usability changed while viewing another character
 
@@ -351,62 +350,16 @@ local lastLayoutSettings = nil  -- { columns, iconSize, spacing, slotCount, view
 -- Retail's reagent bag (5) — the same trap called out in GetCursorBagSlot.
 local lastCapacitySig = nil
 
--- Use shared utility functions for key generation
-local function GetItemKey(itemData)
-    return Utils:GetItemKey(itemData)
-end
+-- Charges helpers are shared with BankFrame (BagFrame.ItemCharges). The cache is
+-- passed per call because cachedItemCharges is replaced on every full refresh.
+local GetTooltipScanner = ItemCharges.GetTooltipScanner
 
-local function GetSlotKey(bagID, slot)
-    return Utils:GetSlotKey(bagID, slot)
-end
-
--- Lazily resolved (TooltipScanner registers its module at file load; ns:GetModule
--- once per addon load is fine, but we cache it to avoid repeated lookups in
--- per-button hot paths).
-local _tooltipScannerCached
-local function GetTooltipScanner()
-    if _tooltipScannerCached == nil then
-        _tooltipScannerCached = ns:GetModule("TooltipScanner") or false
-    end
-    return _tooltipScannerCached or nil
-end
-
--- Populate cachedItemCharges for a slot whose button was just (re)rendered via
--- ItemButton:SetItem. Stores number, false (scanned/no charges), or nil (cleared).
 local function CacheChargesForSlot(slotKey, bagID, slot)
-    if not Database:GetSetting("showCharges") then
-        cachedItemCharges[slotKey] = nil
-        return
-    end
-    local TS = GetTooltipScanner()
-    if not TS then
-        cachedItemCharges[slotKey] = nil
-        return
-    end
-    cachedItemCharges[slotKey] = TS:GetCharges(bagID, slot) or false
+    ItemCharges.CacheForSlot(cachedItemCharges, slotKey, bagID, slot)
 end
 
--- Refresh the chargesText overlay on a button whose item didn't change identity
--- but may have had its charge count decrement (Wizard Oil, Sharpening Stone, etc.).
--- Short-circuits if the slot is known to have no charges, so this is free for
--- non-charge items in dirty bags.
 local function RefreshChargesForReusedButton(button, bagID, slot, slotKey)
-    local cachedCharges = cachedItemCharges[slotKey]
-    if cachedCharges == false then return end
-    if not Database:GetSetting("showCharges") then return end
-    local TS = GetTooltipScanner()
-    if not TS then return end
-    local newCharges = TS:GetCharges(bagID, slot) or false
-    if newCharges == cachedCharges then return end
-    cachedItemCharges[slotKey] = newCharges
-    if button.chargesText then
-        if type(newCharges) == "number" and newCharges > 0 then
-            button.chargesText:SetText("x" .. newCharges)
-            button.chargesText:Show()
-        else
-            button.chargesText:Hide()
-        end
-    end
+    ItemCharges.RefreshReusedButton(cachedItemCharges, button, bagID, slot, slotKey)
 end
 
 -- Forward declarations
@@ -469,15 +422,10 @@ ns:GetModule("SearchBarToggle"):Apply(BagFrame, {
 -- Category Header Pool (uses shared CategoryHeaderPool module)
 -------------------------------------------------
 
-local function AcquireCategoryHeader(parent)
-    return CategoryHeaderPool:Acquire(parent)
-end
-
 local function ReleaseAllCategoryHeaders()
     if frame and frame.container then
         CategoryHeaderPool:ReleaseAll(frame.container)  -- Pass owner to release only this frame's headers
     end
-    categoryHeaders = {}
 end
 
 -------------------------------------------------
@@ -1060,7 +1008,7 @@ function BagFrame:RefreshSplitView(bags, bagsToShow, settings, hasSearch, isView
 
     for _, section in ipairs(layout.sections) do
         -- Create header with bag icon + name
-        local header = AcquireCategoryHeader(frame.container)
+        local header = CategoryHeaderPool:Acquire(frame.container)
         header:SetWidth(section.width)
         header:ClearAllPoints()
         header:SetPoint("TOPLEFT", frame.container, "TOPLEFT", section.x, section.headerY)
@@ -1087,7 +1035,6 @@ function BagFrame:RefreshSplitView(bags, bagsToShow, settings, hasSearch, isView
 
         header.line:Show()
         header:EnableMouse(false)
-        table.insert(categoryHeaders, header)
 
         -- Render item slots for this bag
         local bagID = section.bagID
@@ -1161,7 +1108,7 @@ function BagFrame:RefreshCategoryView(bags, bagsToShow, settings, hasSearch, isV
     local newItemsByKey = {}
     local newItemsKeyList = {}  -- Ordered list of keys
     for _, item in ipairs(items) do
-        local key = GetItemKey(item.itemData)
+        local key = Utils:GetItemKey(item.itemData)
         if key then
             if not newItemsByKey[key] then
                 newItemsByKey[key] = {}
@@ -1250,7 +1197,7 @@ function BagFrame:RefreshCategoryView(bags, bagsToShow, settings, hasSearch, isV
     -- Render category headers
     ns:ProfileStart("cat.headers")
     for _, headerInfo in ipairs(layout.headers) do
-        local header = AcquireCategoryHeader(frame.container)
+        local header = CategoryHeaderPool:Acquire(frame.container)
         header:SetWidth(headerInfo.width)
         header:ClearAllPoints()
         header:SetPoint("TOPLEFT", frame.container, "TOPLEFT", headerInfo.x, headerInfo.y)
@@ -1358,8 +1305,6 @@ function BagFrame:RefreshCategoryView(bags, bagsToShow, settings, hasSearch, isV
                 end
             end
         end)
-
-        table.insert(categoryHeaders, header)
     end
     ns:ProfileStop("cat.headers")
 
@@ -1399,8 +1344,8 @@ RenderCategoryItem = function(st, index)
     local itemInfo = st.items[index]
     local iconSize = st.iconSize
     local itemData = itemInfo.item.itemData
-    local slotKey = GetSlotKey(itemData.bagID, itemData.slot)
-    local itemKey = GetItemKey(itemData)
+    local slotKey = Utils:GetSlotKey(itemData.bagID, itemData.slot)
+    local itemKey = Utils:GetItemKey(itemData)
 
     -- Try to reuse existing button for this item key
     local button
@@ -1515,8 +1460,11 @@ local function FinishCategoryRender(st)
     categoryRender = nil
     categoryRenderDriver:Hide()
 
-    ns:Debug(string.format("Category refresh: %d reused, %d acquired, %d released",
-        st.reused, st.acquired, st.released))
+    -- Gated here, not only inside ns:Debug: the format would run on every render.
+    if ns.debugMode then
+        ns:Debug(string.format("Category refresh: %d reused, %d acquired, %d released",
+            st.reused, st.acquired, st.released))
+    end
 
     -- Save current layout for next incremental update comparison
     lastCategoryLayout = categoryViewItems
@@ -1869,10 +1817,6 @@ function BagFrame:ViewCharacter(fullName, charData)
     self:Refresh()
 end
 
-function BagFrame:IsViewingCached()
-    return viewingCharacter ~= nil
-end
-
 -- Incremental update: only update changed slots without full layout recalculation
 -- dirtyBags: optional table of {bagID = true} for bags that changed
 function BagFrame:IncrementalUpdate(dirtyBags)
@@ -2003,8 +1947,8 @@ function BagFrame:IncrementalUpdate(dirtyBags)
 
                 for slot, itemData in pairs(bagData.slots) do
                     if itemData then
-                        local itemKey = GetItemKey(itemData)
-                        local slotKey = GetSlotKey(bagID, slot)
+                        local itemKey = Utils:GetItemKey(itemData)
+                        local slotKey = Utils:GetSlotKey(bagID, slot)
                         -- Quiver/ammo and Soul bag items use their pseudo-category overrides
                         -- (same as BuildCategorySections)
                         local category
@@ -3288,7 +3232,7 @@ local function ApplyItemInfoRefresh()
                     bagData.slots[oldData.slot] = newData
                 end
                 if CategoryManager and not needsRelayout then
-                    local slotKey = GetSlotKey(oldData.bagID, oldData.slot)
+                    local slotKey = Utils:GetSlotKey(oldData.bagID, oldData.slot)
                     local prevCategory = cachedItemCategory[slotKey]
                     -- Soul/Quiver items are pinned to their section by bag type,
                     -- not by rules (see BuildCategorySections), so CategorizeItem
@@ -3808,7 +3752,6 @@ local function HookBlizzardBagButtons()
 end
 
 Events:OnPlayerLogin(function()
-    isInitialized = true
     HookBlizzardBagButtons()
     ns:Print(string.format(L["ADDON_LOADED"], ns.version))
 
