@@ -81,12 +81,19 @@ local function ScanOutfitter()
     local categories = Outfitter_GetCategoryOrder()
     if not categories then return end
 
+    -- Outfitter builds its "Normal" outfit by itself from whatever the character
+    -- wears on first login, so a brand-new character's starter clothes (or a main's
+    -- gear from the day Outfitter was installed) would read as a set and be
+    -- protected. Not a set the player made: skipped. Matched by Outfitter's own
+    -- localized name, so a player who renames it has made it theirs.
+    local autoOutfitName = Outfitter and Outfitter.cNormalOutfit
+
     for _, catID in ipairs(categories) do
         local outfits = Outfitter_GetOutfitsByCategoryID(catID)
         if outfits then
             for _, outfit in ipairs(outfits) do
                 local name = outfit.GetName and outfit:GetName() or outfit.Name or "Outfit"
-                local items = outfit.GetItems and outfit:GetItems()
+                local items = name ~= autoOutfitName and outfit.GetItems and outfit:GetItems()
                 if items then
                     for _, item in pairs(items) do
                         if item and item.Code then

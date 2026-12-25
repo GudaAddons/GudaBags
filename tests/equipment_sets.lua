@@ -100,4 +100,35 @@ T.check("set protection off: set item not protected", not Database:IsItemProtect
 T.check("set protection off: manual lock still counts", Database:IsItemProtected(14047))
 T.check("nil itemID is not protected", not Database:IsItemProtected(nil))
 
+-- Outfitter makes "Normal" by itself from a new character's starter clothes on
+-- first login. Only outfits the player made count as sets.
+print("Outfitter:")
+EQUIP_LOC[300] = "INVTYPE_CHEST"   -- starter shirt, only in the auto "Normal"
+EQUIP_LOC[301] = "INVTYPE_HEAD"    -- raid helm, in the player's own outfit
+EQUIP_LOC[302] = "INVTYPE_LEGS"    -- in both
+local function Outfit(name, codes)
+    local items = {}
+    for i, code in ipairs(codes) do items[i] = {Code = code} end
+    return {GetName = function() return name end, GetItems = function() return items end}
+end
+local outfitterOutfits = {Outfit("Normal", {300, 302}), Outfit("Raid", {301, 302})}
+Outfitter = {cNormalOutfit = "Normal"}
+Outfitter_IsInitialized = function() return true end
+Outfitter_RegisterOutfitEvent = function() end
+Outfitter_GetCategoryOrder = function() return {"Complete"} end
+Outfitter_GetOutfitsByCategoryID = function() return outfitterOutfits end
+handlers.ADDON_LOADED("ADDON_LOADED", "Outfitter")
+T.check("item only in Outfitter's auto Normal is not a set item", not EquipmentSets:IsInSet(300))
+T.check("item in the player's own outfit is a set item", EquipmentSets:IsInNamedSet(301, "Raid"))
+T.check("item in both files under the player's outfit only", EquipmentSets:IsInSet(302)
+    and not EquipmentSets:IsInNamedSet(302, "Normal"))
+T.check("no Normal category name", (function()
+    for _, n in ipairs(EquipmentSets:GetAllSetNames()) do if n == "Normal" then return false end end
+    return true
+end)())
+-- Renamed, the outfit is the player's own
+outfitterOutfits[1] = Outfit("Leveling", {300, 302})
+handlers.EQUIPMENT_SETS_CHANGED()
+T.check("a renamed Normal counts as the player's set", EquipmentSets:IsInNamedSet(300, "Leveling"))
+
 T.finish("equipment set lookups and protection")
