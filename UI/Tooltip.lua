@@ -429,12 +429,12 @@ function Tooltip:AddTrackHint(button)
         GameTooltip:AddLine(L["HINT_TRACK"], 0.7, 0.7, 0.7)
     end
 
-    -- The bulk mail / bulk trade shortcuts are only actionable while their window
+    -- The bulk mail / trade / bank shortcuts are only actionable while their window
     -- is open, so only hint there rather than advertising them on every tooltip.
     local BagStacks = ns:GetModule("BagStacks")
-    local bulkTarget = BagStacks and BagStacks:GetBulkTarget()
+    local bulkTarget = BagStacks and BagStacks:GetBulkTarget(button.itemData)
     if bulkTarget then
-        GameTooltip:AddLine(L[bulkTarget.HINT_KEY], 0.7, 0.7, 0.7)
+        GameTooltip:AddLine(L[BagStacks:GetBulkHintKey(bulkTarget, button.itemData)], 0.7, 0.7, 0.7)
     end
 end
 

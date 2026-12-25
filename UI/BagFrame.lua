@@ -3013,19 +3013,8 @@ function BagFrame:TransferMatchedItems()
     local bags = BagScanner:GetCachedBags()
     if not bags then return end
 
-    -- Determine target bank type for UseContainerItem
-    local bankType = nil
-    if ns.IsRetail then
-        local BankFooter = ns:GetModule("BankFrame.BankFooter")
-        if BankFooter then
-            local currentBankType = BankFooter:GetCurrentBankType()
-            if currentBankType == "warband" then
-                bankType = Enum.BankType.Account
-            end
-        end
-    end
-
     local BagStacks = ns:GetModule("BagStacks")
+    local bankType = BagStacks:GetBankDepositType()
     for bagID, bagData in pairs(bags) do
         if bagData.slots then
             for slot, itemData in pairs(bagData.slots) do

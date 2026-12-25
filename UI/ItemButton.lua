@@ -1645,14 +1645,14 @@ local function CreateButton(parent)
             return
         end
 
-        -- Complete bulk mail attach / bulk trade add (PreClick blocked the template)
+        -- Complete bulk mail attach / trade add / bank move (PreClick blocked the template)
         if self._bulkIntercept then
             local data = self._bulkIntercept
             self._bulkIntercept = nil
             -- Restore IDs for future clicks
             self.wrapper:SetID(data.bagID)
             self:SetID(data.slot)
-            data.target:Start(data.itemID, data.link)
+            data.target:Start(data.itemID, data.link, data.bagID)
             return
         end
 
@@ -1887,7 +1887,8 @@ local function CreateButton(parent)
 
         -- Shift+Right-Click at a mailbox: attach every copy of this item across the
         -- bags (see UI/MailFrame/MailBulkSend.lua). While trading: put every copy
-        -- into the free trade slots (see UI/TradeBulkAdd.lua). The template would
+        -- into the free trade slots (see UI/TradeBulkAdd.lua). At the bank: move
+        -- every copy between bags and bank (see UI/BankBulkMove.lua). The template would
         -- open the split-stack frame, so neuter it and let the OnClick hook run the
         -- bulk path. Each CanStart() is false unless its window is open, so an
         -- ordinary Shift+Right-Click elsewhere never touches the IDs.
@@ -1899,7 +1900,7 @@ local function CreateButton(parent)
            and not self.itemData.isGuildBank
            and not self.itemData.isEmptySlots and not self.itemData.isSoulSlots then
             local BagStacks = ns:GetModule("BagStacks")
-            local bulkTarget = BagStacks and BagStacks:GetBulkTarget()
+            local bulkTarget = BagStacks and BagStacks:GetBulkTarget(self.itemData)
             if bulkTarget then
                 self._bulkIntercept = {
                     target = bulkTarget,

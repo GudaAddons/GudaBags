@@ -550,6 +550,7 @@ Constants.DEFAULTS = {
     autoRepair = false,  -- Auto repair all items at repair-capable merchants
     mailBulkAttach = true,  -- Shift+Right-Click at a mailbox mails every copy of an item
     tradeBulkAdd = true,  -- Shift+Right-Click while trading adds every copy of an item to the trade
+    bankMailBulkMove = true,  -- Shift+Right-Click moves every copy between bags and bank, or takes every copy from an open mail
     retailEmptySlots = false,  -- Retail-style empty slot textures; offered wherever
                                -- the client's own slot art is not already Retail's
                                -- (every Classic flavor, plus WoW: Forever)

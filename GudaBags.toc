@@ -158,8 +158,10 @@ UI\MailFrame\MailCharacters.lua
 UI\MailFrame\MailHeader.lua
 UI\MailFrame\MailFooter.lua
 UI\MailFrame\MailBulkSend.lua
+UI\MailFrame\MailBulkTake.lua
 UI\MailFrame\MailAttach.lua
 UI\TradeBulkAdd.lua
+UI\BankBulkMove.lua
 UI\MailFrame.lua
 
 # Tracked Item Bar
