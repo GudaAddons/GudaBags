@@ -176,13 +176,20 @@ local function ResetMail(list)
     mailboxOpen, InboxFrame.openMailID = true, 1
 end
 
--- Blizzard's attachment buttons, so the hooks can be driven
-local hooks = {}
-for i = 1, 16 do
-    local b = {id = i}
-    function b:GetID() return self.id end
-    function b:HookScript(script, fn) hooks[script] = hooks[script] or {}; hooks[script][self.id] = fn end
-    _G["OpenMailAttachmentButton" .. i] = b
+-- Blizzard's attachment buttons, so the hooks can be driven. Created only after
+-- the first MAIL_SHOW, as on WoW: Forever where Blizzard_MailFrame loads on demand.
+local hooks, hookCount = {}, 0
+local function CreateAttachmentButtons()
+    for i = 1, 16 do
+        local b = {id = i}
+        function b:GetID() return self.id end
+        function b:HookScript(script, fn)
+            hooks[script] = hooks[script] or {}
+            hooks[script][self.id] = fn
+            hookCount = hookCount + 1
+        end
+        _G["OpenMailAttachmentButton" .. i] = b
+    end
 end
 local tooltipLines, tooltipOwner = {}, nil
 GameTooltip = {
@@ -197,8 +204,15 @@ function IsAltKeyDown() return alt end
 
 LoadFile("UI/MailFrame/MailBulkTake.lua")
 local MailBulkTake = ns:GetModule("MailBulkTake")
-Fire("MAIL_SHOW")
-T.check("attachment buttons hooked on first MAIL_SHOW", hooks.OnClick and hooks.OnClick[1] and hooks.OnEnter[16])
+timers = {}
+Fire("MAIL_SHOW")              -- our handler runs before Blizzard's mail UI exists
+T.check("no buttons yet: nothing hooked", hookCount == 0)
+CreateAttachmentButtons()      -- Blizzard_MailFrame loads during the same MAIL_SHOW
+FlushTimers()
+T.check("buttons that appear after MAIL_SHOW get hooked", hooks.OnClick and hooks.OnClick[1] and hooks.OnEnter[16])
+Fire("ADDON_LOADED", "Blizzard_MailFrame")
+Fire("MAIL_SHOW"); FlushTimers()
+T.check("each button hooked only once", hookCount == 32)
 
 print("Mail take:")
 ResetMail({{items = {ORE, CLOTH, ORE, ORE}}})

@@ -175,21 +175,32 @@ local function OnAttachmentEnter(button)
     GameTooltip:Show()
 end
 
--- The buttons belong to Blizzard's mail UI, which may load after us; by the first
--- MAIL_SHOW it exists. Hooked once, and only hooks: Blizzard's own handlers still run.
-local hooked = false
+-- The buttons belong to Blizzard's mail UI. On modern clients (WoW: Forever) that
+-- is the Blizzard_MailFrame addon, which the client loads on the first MAIL_SHOW --
+-- possibly after our own MAIL_SHOW handler ran, so the buttons may not exist yet.
+-- Each button is hooked once, whenever it is first found, and every chance is
+-- taken: at load (older clients), when Blizzard_MailFrame loads, and on MAIL_SHOW
+-- both now and a frame later. Only hooks: Blizzard's own handlers still run.
+local hookedButtons = {}
 local function HookAttachmentButtons()
-    if hooked then return end
-    hooked = true
+    local array = OpenMailFrame and OpenMailFrame.OpenMailAttachments
     for i = 1, MAX_ATTACHMENTS do
-        local button = _G["OpenMailAttachmentButton" .. i]
-        if button then
+        local button = _G["OpenMailAttachmentButton" .. i] or (array and array[i])
+        if button and not hookedButtons[button] then
+            hookedButtons[button] = true
             button:HookScript("OnClick", OnAttachmentClick)
             button:HookScript("OnEnter", OnAttachmentEnter)
         end
     end
 end
 
-Events:Register("MAIL_SHOW", HookAttachmentButtons, MailBulkTake)
+HookAttachmentButtons()
+Events:Register("ADDON_LOADED", function(_, loadedAddon)
+    if loadedAddon == "Blizzard_MailFrame" then HookAttachmentButtons() end
+end, MailBulkTake)
+Events:Register("MAIL_SHOW", function()
+    HookAttachmentButtons()
+    C_Timer.After(0, HookAttachmentButtons)
+end, MailBulkTake)
 
 return MailBulkTake
