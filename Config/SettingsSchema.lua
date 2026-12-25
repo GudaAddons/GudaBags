@@ -260,6 +260,12 @@ function SettingsSchema.GetIcons()
         { type = "slider", key = "iconSpacing", label = L["SETTINGS_ICON_SPACING"], min = 0, max = 20, step = 1, format = "px" },
         { type = "slider", key = "lockPinIconScale", label = L["SETTINGS_LOCK_PIN_ICON_SIZE"], min = 50, max = 200, step = 10, format = "%" },
         { type = "slider", key = "setMarkIconScale", label = L["SETTINGS_SET_MARK_ICON_SIZE"], min = 50, max = 200, step = 10, format = "%" },
+        { type = "select", key = "lockIconCorner", label = L["SETTINGS_LOCK_ICON_POSITION"], options = {
+            { value = "BOTTOMRIGHT", label = L["SETTINGS_CORNER_BOTTOM_RIGHT"] },
+            { value = "BOTTOMLEFT", label = L["SETTINGS_CORNER_BOTTOM_LEFT"] },
+            { value = "TOPRIGHT", label = L["SETTINGS_CORNER_TOP_RIGHT"] },
+            { value = "TOPLEFT", label = L["SETTINGS_CORNER_TOP_LEFT"] },
+        }},
 
         { type = "separator", label = L["SETTINGS_SECTION_ICON_OPTIONS"] },
         { type = "row", children = {

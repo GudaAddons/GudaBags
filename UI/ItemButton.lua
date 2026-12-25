@@ -2238,6 +2238,7 @@ local function GetCachedSettings()
             markCosmeticItems = Database:GetSetting("markCosmeticItems"),
             lockPinIconScale = Database:GetSetting("lockPinIconScale"),
             setMarkIconScale = Database:GetSetting("setMarkIconScale"),
+            lockIconCorner = Database:GetSetting("lockIconCorner"),
         }
         cachedSettingsFrame = currentFrame
     end
@@ -2290,14 +2291,28 @@ local function SizeCornerMark(button, icon, shadow, f)
     shadow:SetSize(markSize + 2 * border, markSize + 2 * border)
 end
 
+-- Per padlock corner: a number for the cache key, and the x/y signs that keep
+-- the padlock hanging outward past the button edge in that corner
+local LOCK_CORNERS = {
+    BOTTOMRIGHT = { id = 0, sx = 1, sy = -1 },
+    BOTTOMLEFT  = { id = 1, sx = -1, sy = -1 },
+    TOPRIGHT    = { id = 2, sx = 1, sy = 1 },
+    TOPLEFT     = { id = 3, sx = -1, sy = 1 },
+}
+
 local function ApplyMarkerSize(button, size)
     if not button.userLockIcon then return end
     local settings = GetCachedSettings()
     local lockPinScale = settings.lockPinIconScale or 100
     local setMarkScale = settings.setMarkIconScale or 100
-    -- One number for (size, both scales): the sliders fire on every drag tick
-    -- and every SetItem lands here, so an unchanged button costs a single compare
-    local key = size * 1000000 + lockPinScale * 1000 + setMarkScale
+    local corner = settings.lockIconCorner
+    local cornerInfo = LOCK_CORNERS[corner]
+    if not cornerInfo then
+        corner, cornerInfo = "BOTTOMRIGHT", LOCK_CORNERS.BOTTOMRIGHT
+    end
+    -- One number for (size, corner, both scales): the sliders fire on every drag
+    -- tick and every SetItem lands here, so an unchanged button costs one compare
+    local key = (size * 4 + cornerInfo.id) * 1000000 + lockPinScale * 1000 + setMarkScale
     if button._markerKey == key then return end
     button._markerKey = key
 
@@ -2311,10 +2326,11 @@ local function ApplyMarkerSize(button, size)
     -- The padlock hangs off the corner; scaling its offsets makes it grow outward
     button.userLockIcon:SetSize(lockSize, lockSize)
     button.userLockIcon:ClearAllPoints()
-    button.userLockIcon:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", lockX, -lockY)
+    local sx, sy = cornerInfo.sx, cornerInfo.sy
+    button.userLockIcon:SetPoint(corner, button, corner, sx * lockX, sy * lockY)
     button.userLockIconStroke:SetSize(strokeSize, strokeSize)
     button.userLockIconStroke:ClearAllPoints()
-    button.userLockIconStroke:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", lockX + border, -(lockY + border))
+    button.userLockIconStroke:SetPoint(corner, button, corner, sx * (lockX + border), sy * (lockY + border))
 
     SizeCornerMark(button, button.pinIcon, button.pinIconShadow, f)
     SizeCornerMark(button, button.equipSetIcon, button.equipSetIconShadow,
@@ -3530,7 +3546,7 @@ if Events then
             or key == "showBoeLabel" or key == "showBoaLabel"
             or key == "markCosmeticItems" then
             ItemButton:InvalidateSettingsCache()
-        elseif key == "lockPinIconScale" or key == "setMarkIconScale" then
+        elseif key == "lockPinIconScale" or key == "setMarkIconScale" or key == "lockIconCorner" then
             ItemButton:InvalidateSettingsCache()
             ItemButton:RefreshMarkerSizes()
         elseif key == "flatWindowColor" then
