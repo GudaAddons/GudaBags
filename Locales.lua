@@ -570,7 +570,7 @@ L["GUIDE_LOCKED_ITEMS_DESC"] = [[Protect items from being sold, deleted, or dise
 |cff00ccccCtrl + Right-Click|r an item to lock/unlock it.
 Locked items cannot be |cffff0000sold|r at vendors, |cffff0000deleted|r, or |cffff0000disenchanted|r.
 Equipment set items are automatically protected.
-A lock icon appears on the bottom-right corner.]]
+A lock icon appears on the item, bottom-right by default.]]
 
 L["GUIDE_PIN_SLOT_TITLE"] = "Pin Slot"
 L["GUIDE_PIN_SLOT_RETAIL_NOTE"] = "Enable GudaBags Sort"
@@ -850,7 +850,7 @@ L["SETTINGS_ICON_FONT_SIZE"] = "Taille de police"
 L["SETTINGS_ICON_SPACING"] = "Espacement"
 L["SETTINGS_LOCK_PIN_ICON_SIZE"] = "Taille verrou et épingle"
 L["SETTINGS_SET_MARK_ICON_SIZE"] = "Taille icône set d'équipement"
-L["SETTINGS_LOCK_ICON_POSITION"] = "Position icône cadenas"
+L["SETTINGS_LOCK_ICON_POSITION"] = "Position icône verrou"
 L["SETTINGS_CORNER_BOTTOM_RIGHT"] = "En bas à droite"
 L["SETTINGS_CORNER_BOTTOM_LEFT"] = "En bas à gauche"
 L["SETTINGS_CORNER_TOP_RIGHT"] = "En haut à droite"
@@ -1124,7 +1124,7 @@ L["GUIDE_LOCKED_ITEMS_DESC"] = [[Protégez les objets contre la vente, la suppre
 |cff00ccccCtrl + Clic droit|r pour verrouiller/déverrouiller.
 Les objets verrouillés ne peuvent être |cffff0000vendus|r, |cffff0000supprimés|r ni |cffff0000désenchantés|r.
 Les objets de sets d'équipement sont protégés automatiquement.
-Une icône de cadenas apparaît en bas à droite.]]
+Une icône de cadenas apparaît sur l'objet, en bas à droite par défaut.]]
 
 L["GUIDE_PIN_SLOT_TITLE"] = "Épingler un emplacement"
 L["GUIDE_PIN_SLOT_RETAIL_NOTE"] = "Activer le tri GudaBags"
@@ -1482,7 +1482,7 @@ L["SETTINGS_ICON_FONT_SIZE"] = "Symbol-Schriftgröße"
 L["SETTINGS_ICON_SPACING"] = "Symbolabstand"
 L["SETTINGS_LOCK_PIN_ICON_SIZE"] = "Größe Sperr- & Anheftsymbol"
 L["SETTINGS_SET_MARK_ICON_SIZE"] = "Größe Ausrüstungsset-Symbol"
-L["SETTINGS_LOCK_ICON_POSITION"] = "Position Schloss-Symbol"
+L["SETTINGS_LOCK_ICON_POSITION"] = "Position Sperrsymbol"
 L["SETTINGS_CORNER_BOTTOM_RIGHT"] = "Unten rechts"
 L["SETTINGS_CORNER_BOTTOM_LEFT"] = "Unten links"
 L["SETTINGS_CORNER_TOP_RIGHT"] = "Oben rechts"
@@ -1799,7 +1799,7 @@ L["GUIDE_LOCKED_ITEMS_DESC"] = [[Schütze Gegenstände vor Verkauf, Löschung od
 |cff00ccccStrg + Rechtsklick|r zum Sperren/Entsperren.
 Gesperrte Gegenstände können nicht |cffff0000verkauft|r, |cffff0000gelöscht|r oder |cffff0000entzaubert|r werden.
 Ausrüstungsset-Gegenstände sind automatisch geschützt.
-Ein Schloss-Symbol erscheint unten rechts.]]
+Ein Schloss-Symbol erscheint auf dem Gegenstand, standardmäßig unten rechts.]]
 
 L["GUIDE_PIN_SLOT_TITLE"] = "Platz anheften"
 L["GUIDE_PIN_SLOT_RETAIL_NOTE"] = "GudaBags-Sortierung aktivieren"
@@ -2142,7 +2142,7 @@ L["SETTINGS_ICON_FONT_SIZE"] = "Размер шрифта"
 L["SETTINGS_ICON_SPACING"] = "Отступ"
 L["SETTINGS_LOCK_PIN_ICON_SIZE"] = "Размер значков блокировки и закрепления"
 L["SETTINGS_SET_MARK_ICON_SIZE"] = "Размер значка комплекта экипировки"
-L["SETTINGS_LOCK_ICON_POSITION"] = "Положение значка замка"
+L["SETTINGS_LOCK_ICON_POSITION"] = "Положение значка блокировки"
 L["SETTINGS_CORNER_BOTTOM_RIGHT"] = "Снизу справа"
 L["SETTINGS_CORNER_BOTTOM_LEFT"] = "Снизу слева"
 L["SETTINGS_CORNER_TOP_RIGHT"] = "Сверху справа"
@@ -2416,7 +2416,7 @@ L["GUIDE_LOCKED_ITEMS_DESC"] = [[Защитите предметы от прод
 |cff00ccccCtrl + Правый клик|r для блокировки/разблокировки.
 Заблокированные предметы нельзя |cffff0000продать|r, |cffff0000удалить|r или |cffff0000распылить|r.
 Предметы из комплектов экипировки защищены автоматически.
-Значок замка появляется в правом нижнем углу.]]
+На предмете появляется значок замка, по умолчанию в правом нижнем углу.]]
 
 L["GUIDE_PIN_SLOT_TITLE"] = "Закрепить ячейку"
 L["GUIDE_PIN_SLOT_RETAIL_NOTE"] = "Включите сортировку GudaBags"
@@ -2760,7 +2760,7 @@ L["SETTINGS_ICON_FONT_SIZE"] = "Tamanho da Fonte"
 L["SETTINGS_ICON_SPACING"] = "Espaçamento"
 L["SETTINGS_LOCK_PIN_ICON_SIZE"] = "Tamanho Ícones Bloqueio/Fixar"
 L["SETTINGS_SET_MARK_ICON_SIZE"] = "Tamanho Ícone Conjunto de Equipamento"
-L["SETTINGS_LOCK_ICON_POSITION"] = "Posição Ícone de Cadeado"
+L["SETTINGS_LOCK_ICON_POSITION"] = "Posição Ícone de Bloqueio"
 L["SETTINGS_CORNER_BOTTOM_RIGHT"] = "Inferior direito"
 L["SETTINGS_CORNER_BOTTOM_LEFT"] = "Inferior esquerdo"
 L["SETTINGS_CORNER_TOP_RIGHT"] = "Superior direito"
@@ -3034,7 +3034,7 @@ L["GUIDE_LOCKED_ITEMS_DESC"] = [[Proteja itens contra venda, exclusão ou desenc
 |cff00ccccCtrl + Clique direito|r para bloquear/desbloquear.
 Itens bloqueados não podem ser |cffff0000vendidos|r, |cffff0000excluídos|r ou |cffff0000desencantados|r.
 Itens de conjuntos de equipamento são protegidos automaticamente.
-Um ícone de cadeado aparece no canto inferior direito.]]
+Um ícone de cadeado aparece no item, no canto inferior direito por padrão.]]
 
 L["GUIDE_PIN_SLOT_TITLE"] = "Fixar slot"
 L["GUIDE_PIN_SLOT_RETAIL_NOTE"] = "Ativar ordenação GudaBags"
@@ -3378,7 +3378,7 @@ L["SETTINGS_ICON_FONT_SIZE"] = "Tamaño de Fuente"
 L["SETTINGS_ICON_SPACING"] = "Espaciado"
 L["SETTINGS_LOCK_PIN_ICON_SIZE"] = "Tamaño Iconos Bloqueo/Fijar"
 L["SETTINGS_SET_MARK_ICON_SIZE"] = "Tamaño Icono Conjunto de Equipo"
-L["SETTINGS_LOCK_ICON_POSITION"] = "Posición Icono de Candado"
+L["SETTINGS_LOCK_ICON_POSITION"] = "Posición Icono de Bloqueo"
 L["SETTINGS_CORNER_BOTTOM_RIGHT"] = "Abajo a la derecha"
 L["SETTINGS_CORNER_BOTTOM_LEFT"] = "Abajo a la izquierda"
 L["SETTINGS_CORNER_TOP_RIGHT"] = "Arriba a la derecha"
@@ -3652,7 +3652,7 @@ L["GUIDE_LOCKED_ITEMS_DESC"] = [[Protege objetos contra venta, eliminación o de
 |cff00ccccCtrl + Clic derecho|r para bloquear/desbloquear.
 Los objetos bloqueados no pueden ser |cffff0000vendidos|r, |cffff0000eliminados|r ni |cffff0000desencantados|r.
 Los objetos de conjuntos de equipo se protegen automáticamente.
-Un icono de candado aparece en la esquina inferior derecha.]]
+Un icono de candado aparece en el objeto, en la esquina inferior derecha por defecto.]]
 
 L["GUIDE_PIN_SLOT_TITLE"] = "Fijar ranura"
 L["GUIDE_PIN_SLOT_RETAIL_NOTE"] = "Activar ordenación GudaBags"
@@ -4278,7 +4278,7 @@ L["GUIDE_LOCKED_ITEMS_DESC"] = [[保護物品免於出售、刪除或分解。
 |cff00ccccCtrl + 右鍵|r 鎖定/解鎖物品。
 鎖定的物品無法被|cffff0000出售|r、|cffff0000刪除|r或|cffff0000分解|r。
 套裝物品會自動受到保護。
-鎖定圖示顯示在右下角。]]
+物品上會顯示鎖定圖示，預設在右下角。]]
 
 L["GUIDE_PIN_SLOT_TITLE"] = "釘選欄位"
 L["GUIDE_PIN_SLOT_RETAIL_NOTE"] = "啟用 GudaBags 排序"
@@ -4897,7 +4897,7 @@ L["GUIDE_LOCKED_ITEMS_DESC"] = [[保护物品免于出售、删除或分解。
 |cff00ccccCtrl + 右键|r 锁定/解锁物品。
 锁定的物品无法被|cffff0000出售|r、|cffff0000删除|r或|cffff0000分解|r。
 套装物品会自动受到保护。
-锁定图标显示在右下角。]]
+物品上会显示锁定图标，默认在右下角。]]
 
 L["GUIDE_PIN_SLOT_TITLE"] = "钉选栏位"
 L["GUIDE_PIN_SLOT_RETAIL_NOTE"] = "启用 GudaBags 排序"
@@ -5429,7 +5429,7 @@ L["GUIDE_LOCKED_ITEMS_DESC"] = [[아이템을 판매, 삭제 또는 마력 추�
 |cff00ccccCtrl + 우클릭|r으로 잠금/해제합니다.
 잠긴 아이템은 |cffff0000판매|r, |cffff0000삭제|r 또는 |cffff0000마력 추출|r할 수 없습니다.
 장비 세트 아이템은 자동으로 보호됩니다.
-잠금 아이콘이 오른쪽 하단에 표시됩니다.]]
+아이템에 잠금 아이콘이 표시됩니다(기본값: 오른쪽 하단).]]
 
 L["GUIDE_PIN_SLOT_TITLE"] = "슬롯 고정"
 L["GUIDE_PIN_SLOT_RETAIL_NOTE"] = "GudaBags 정렬 활성화"
@@ -5766,7 +5766,7 @@ L["SETTINGS_ICON_FONT_SIZE"] = "Dim. font icone"
 L["SETTINGS_ICON_SPACING"] = "Spaziatura icone"
 L["SETTINGS_LOCK_PIN_ICON_SIZE"] = "Dim. icone blocco/fissa"
 L["SETTINGS_SET_MARK_ICON_SIZE"] = "Dim. icona set equipaggiamento"
-L["SETTINGS_LOCK_ICON_POSITION"] = "Posizione icona lucchetto"
+L["SETTINGS_LOCK_ICON_POSITION"] = "Posizione icona blocco"
 L["SETTINGS_CORNER_BOTTOM_RIGHT"] = "In basso a destra"
 L["SETTINGS_CORNER_BOTTOM_LEFT"] = "In basso a sinistra"
 L["SETTINGS_CORNER_TOP_RIGHT"] = "In alto a destra"
@@ -6048,7 +6048,7 @@ L["GUIDE_LOCKED_ITEMS_DESC"] = [[Proteggi gli oggetti dalla vendita, eliminazion
 |cff00ccccCtrl + Clic destro|r per bloccare/sbloccare.
 Gli oggetti bloccati non possono essere |cffff0000venduti|r, |cffff0000eliminati|r o |cffff0000disincantati|r.
 Gli oggetti dei set equipaggiamento sono protetti automaticamente.
-Un'icona lucchetto appare nell'angolo in basso a destra.]]
+Un'icona lucchetto appare sull'oggetto, in basso a destra per impostazione predefinita.]]
 
 L["GUIDE_PIN_SLOT_TITLE"] = "Fissa slot"
 L["GUIDE_PIN_SLOT_RETAIL_NOTE"] = "Attiva ordinamento GudaBags"

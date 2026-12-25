@@ -1278,8 +1278,8 @@ local function CreateButton(parent)
     upgradeArrow:Hide()
     button.upgradeArrow = upgradeArrow
 
-    -- Set mark, pin and padlock below get their size (and icon anchors) from
-    -- ApplyMarkerSize, which every button passes through before it is drawn
+    -- Set mark, pin and padlock below get their size and anchors from
+    -- ApplyMarkerLayout, which every button passes through before it is drawn
 
     -- Equipment set icon shadow (bottom-left corner)
     local equipSetIconShadow = button:CreateTexture(nil, "OVERLAY", nil, 2)
@@ -1314,14 +1314,14 @@ local function CreateButton(parent)
     userLockFrame:SetAllPoints(button)
     userLockFrame:SetFrameLevel(button:GetFrameLevel() + Constants.FRAME_LEVELS.BORDER + 2)
 
-    -- User lock icon stroke (bottom-right corner, slightly larger black copy for outline)
+    -- User lock icon stroke (slightly larger black copy for outline; corner set by ApplyMarkerLayout)
     local userLockIconStroke = userLockFrame:CreateTexture(nil, "OVERLAY", nil, 6)
     userLockIconStroke:SetTexture("Interface\\AddOns\\GudaBags\\Assets\\lock.png")
     userLockIconStroke:SetVertexColor(0, 0, 0, 1)
     userLockIconStroke:Hide()
     button.userLockIconStroke = userLockIconStroke
 
-    -- User lock icon (bottom-right corner)
+    -- User lock icon (corner set by ApplyMarkerLayout)
     local userLockIcon = userLockFrame:CreateTexture(nil, "OVERLAY", nil, 7)
     userLockIcon:SetTexture("Interface\\AddOns\\GudaBags\\Assets\\lock.png")
     userLockIcon:Hide()
@@ -2300,13 +2300,15 @@ local LOCK_CORNERS = {
     TOPLEFT     = { id = 3, sx = -1, sy = 1 },
 }
 
-local function ApplyMarkerSize(button, size)
+local function ApplyMarkerLayout(button, size)
     if not button.userLockIcon then return end
     local settings = GetCachedSettings()
     local lockPinScale = settings.lockPinIconScale or 100
     local setMarkScale = settings.setMarkIconScale or 100
     local corner = settings.lockIconCorner
     local cornerInfo = LOCK_CORNERS[corner]
+    -- A saved value from a broken or hand-edited profile must not leave the
+    -- padlock unanchored, so anything unknown draws in the default corner
     if not cornerInfo then
         corner, cornerInfo = "BOTTOMRIGHT", LOCK_CORNERS.BOTTOMRIGHT
     end
@@ -2343,8 +2345,8 @@ end
 -- and Group:ReSkin does not refresh it.
 local function EnsureButtonSize(button, size)
     -- Before the early return: a pooled button can come back at the same size
-    -- after the marker scale changed while it sat in the pool
-    ApplyMarkerSize(button, size)
+    -- after the marker size or padlock corner changed while it sat in the pool
+    ApplyMarkerLayout(button, size)
     if button.currentSize == size then return end
 
     if button._masqueApplied then
@@ -2827,10 +2829,10 @@ function ItemButton:SetItem(button, itemData, size, isReadOnly)
         ApplyUpgradeTrackIcon(button)
         ns:ProfileStop("si.iuqi")
 
-        -- Pin icon (bottom-right corner)
+        -- Pin icon
         ItemButton:UpdatePinIcon(button)
 
-        -- User lock icon (bottom-right corner)
+        -- User lock icon
         ItemButton:UpdateUserLockIcon(button)
     else
         button.wrapper:SetID(0)
@@ -3387,13 +3389,14 @@ function ItemButton:RefreshUpgradeArrows()
     end
 end
 
--- Resize lock, pin and set mark on every active button when the marker scale
--- slider moves -- no relayout. Pooled buttons catch up in EnsureButtonSize.
-function ItemButton:RefreshMarkerSizes()
+-- Resize lock, pin and set mark, and re-place the padlock, on every active
+-- button when a marker size or the padlock corner changes -- no relayout.
+-- Pooled buttons catch up in EnsureButtonSize.
+function ItemButton:RefreshMarkerLayout()
     if not buttonPool then return end
     for button in buttonPool:EnumerateActive() do
         if button.currentSize then
-            ApplyMarkerSize(button, button.currentSize)
+            ApplyMarkerLayout(button, button.currentSize)
         end
     end
 end
@@ -3548,7 +3551,7 @@ if Events then
             ItemButton:InvalidateSettingsCache()
         elseif key == "lockPinIconScale" or key == "setMarkIconScale" or key == "lockIconCorner" then
             ItemButton:InvalidateSettingsCache()
-            ItemButton:RefreshMarkerSizes()
+            ItemButton:RefreshMarkerLayout()
         elseif key == "flatWindowColor" then
             -- Empty slots take darker shades of the Flat window color. The color
             -- picker fires this on every drag tick: repaint once per frame.
@@ -3565,8 +3568,8 @@ if Events then
     Events:Register("PROFILE_LOADED", function()
         cachedSettings = nil
         -- A held bank layout reopens without SetItem for unchanged items, so
-        -- the new profile's marker scale would otherwise never reach it
-        ItemButton:RefreshMarkerSizes()
+        -- the new profile's marker sizes and padlock corner would otherwise never reach it
+        ItemButton:RefreshMarkerLayout()
     end, ItemButton)
 
     -- Combat start/end: flip only the overlay on worn gear. Touches no secure
