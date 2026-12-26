@@ -69,7 +69,26 @@ stacks fill the free slots 1–6 (never slot 7), leftovers and refused
 (soulbound) stacks are reported, GudaBags-locked items are skipped, a full
 window moves nothing, a lost server answer / closed trade / mid-fill error never
 leaves the shortcut stuck, the shortcut is off outside trade, in combat or with
-the setting off, and `BagStacks:GetBulkTarget()` picks mail, trade or nothing.
+the setting off, mail and trade only claim bag items, and
+`BagStacks:GetBulkTarget()` picks mail, trade or nothing.
+
+**Bulk bank move and mail take** (`bank_mail_bulk.lua`) — drives the real
+`Data/BagStacks.lua`, `UI/BankBulkMove.lua` and `UI/MailFrame/MailBulkTake.lua`.
+Bank: a bag item sends every copy in the bags to the bank (the warband bank in
+its view), a bank item brings every copy in that bank to the bags, protected and
+soulbound copies move, stacks in transit are skipped, and a bank item reaches the
+bank move even while trading. Mail, against a server that drops a take sent while
+the previous one is pending: every copy of the item in the open mail is taken,
+highest attachment first and one at a time; COD mail, full bags, a failed take,
+a closed mailbox, a server that stays busy and a mail deleted under the run all
+stop it; the hint survives Blizzard's per-frame tooltip rebuild and needs 2+
+copies; the hooks go on once, at login.
+
+**Equipment sets** (`equipment_sets.lua`) — loads the real
+`Data/EquipmentSets.lua` and `Database:IsItemProtected`: non-gear and empty
+slots in a set list are not set items, rebuilds never drop the player's set
+unlocks, protection honours manual locks, set exceptions and the setting, and
+Outfitter's self-made "Normal" outfit is not a set unless renamed.
 
 **Reagent slots** (`reagent_slots.lua`) — loads the real
 `UI/BagFrame/LayoutEngine.lua`: reagent bag free slots never count toward Empty,

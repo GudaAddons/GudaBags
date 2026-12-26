@@ -2,12 +2,15 @@
 -- Shared ground for the Shift+Right-Click bulk shortcuts (bulk mail:
 -- UI/MailFrame/MailBulkSend.lua, bulk trade: UI/TradeBulkAdd.lua, bulk bank move:
 -- UI/BankBulkMove.lua):
+--   * CollectStacks — every stack of one item in a set of containers, the one
+--     slot walk behind the bank move and CollectTransferable
 --   * CollectTransferable — every stack of one item that may be handed to
 --     someone else, so mail and trade honour the same exclusions
---   * GetBulkTarget / GetBulkHintKey — which shortcut a Shift+Right-Click would
---     run right now, so the click intercept and the tooltip hint can never disagree
+--   * GetBulkTarget — which shortcut a Shift+Right-Click would run right now, so
+--     the click intercept and the tooltip hint can never disagree
 --   * IsSlotReadyToMove, GetBankDepositType — used by the search bar's Transfer
---     button (bags and bank) and the bulk bank move
+--     button (bags and bank); the bank move shares both through CollectStacks and
+--     its deposit
 
 local addonName, ns = ...
 
@@ -20,36 +23,28 @@ local Database = ns:GetModule("Database")
 local C_Container_GetContainerNumSlots = C_Container.GetContainerNumSlots
 local C_Container_GetContainerItemInfo = C_Container.GetContainerItemInfo
 
--- True when the slot still holds itemID and isn't mid-move. Transfers work from the
--- last scan, which a second click before the rescan would otherwise trust: the slot
--- may by then hold another item, or the same one already on its way.
-function BagStacks:IsSlotReadyToMove(bagID, slot, itemID)
-    local info = C_Container_GetContainerItemInfo(bagID, slot)
+-- True when a slot's info still shows itemID and the stack isn't mid-move.
+-- Transfers work from the last scan, which a second click before the rescan would
+-- otherwise trust: the slot may by then hold another item, or the same one already
+-- on its way. The one "ready to move" test, for single slots and the slot walk.
+local function IsReady(info, itemID)
     return info ~= nil and info.itemID == itemID and not info.isLocked
 end
 
--- Returns { { bagID, slot, count }, ... } in bag order. Mirrors the exclusion
--- rules used by AutoVendorJunk (UI/BagFrame.lua): the client's item lock and the
--- addon's protection (Database:IsItemProtected) are both honoured, and
--- soulbound stacks are skipped where the client reports them.
-function BagStacks:CollectTransferable(itemID)
+function BagStacks:IsSlotReadyToMove(bagID, slot, itemID)
+    return IsReady(C_Container_GetContainerItemInfo(bagID, slot), itemID)
+end
+
+-- Every ready stack of itemID in containers, in container order:
+-- { { bagID, slot, count }, ... }. accept(info), when given, can turn a stack down.
+function BagStacks:CollectStacks(itemID, containers, accept)
     local stacks = {}
     if not itemID then return stacks end
-
-    -- BAG_IDS, not PLAYER_BAG_MIN..PLAYER_BAG_MAX: that range stops at 4 and so skips
-    -- the Retail reagent bag (5), which lives in its own Constants.REAGENT_BAG. The
-    -- PreClick intercepts have no such limit, so a reagent-bag item would have its
-    -- native click suppressed and then find zero stacks here — a silent no-op.
-    for _, bagID in ipairs(Constants.BAG_IDS) do
-        local numSlots = C_Container_GetContainerNumSlots(bagID)
+    for _, bagID in ipairs(containers) do
+        local numSlots = C_Container_GetContainerNumSlots(bagID) or 0
         for slot = 1, numSlots do
             local info = C_Container_GetContainerItemInfo(bagID, slot)
-            -- isBound is absent on older clients; when present it lets us skip
-            -- soulbound stacks up front instead of attempting a doomed move.
-            if info and info.itemID == itemID
-                and not info.isLocked
-                and not info.isBound
-                and not Database:IsItemProtected(info.itemID) then
+            if IsReady(info, itemID) and (not accept or accept(info)) then
                 stacks[#stacks + 1] = {
                     bagID = bagID,
                     slot = slot,
@@ -58,8 +53,24 @@ function BagStacks:CollectTransferable(itemID)
             end
         end
     end
-
     return stacks
+end
+
+-- Mirrors the exclusion rules used by AutoVendorJunk (UI/BagFrame.lua): the
+-- addon's protection (Database:IsItemProtected) is honoured, and soulbound stacks
+-- are skipped where the client reports them (isBound is absent on older clients;
+-- when present it spares a doomed move).
+local function IsTransferable(info)
+    return not info.isBound and not Database:IsItemProtected(info.itemID)
+end
+
+-- Every stack of itemID in the bags that may be handed to someone else.
+-- BAG_IDS, not PLAYER_BAG_MIN..PLAYER_BAG_MAX: that range stops at 4 and so skips
+-- the Retail reagent bag (5), which lives in its own Constants.REAGENT_BAG. The
+-- PreClick intercepts have no such limit, so a reagent-bag item would have its
+-- native click suppressed and then find zero stacks here — a silent no-op.
+function BagStacks:CollectTransferable(itemID)
+    return self:CollectStacks(itemID, Constants.BAG_IDS, IsTransferable)
 end
 
 -- The bankType UseContainerItem needs to send a bag item into the bank view the
@@ -76,8 +87,9 @@ function BagStacks:GetBankDepositType()
 end
 
 -- Bulk shortcuts in priority order. Each module exposes CanStart(itemData),
--- Start(itemID, link, bagID) and either HINT_KEY or GetHintKey(itemData). Looked up
--- per call: those modules load after this file.
+-- Start(itemID, link, bagID) and GetHintKey(itemData). Mail and trade only claim
+-- items in the bags, so a bank item always falls through to the bank move. Looked
+-- up per call: those modules load after this file.
 local BULK_TARGETS = { "MailBulkSend", "TradeBulkAdd", "BankBulkMove" }
 
 -- The bulk module a Shift+Right-Click on itemData would run right now, or nil.
@@ -91,13 +103,6 @@ function BagStacks:GetBulkTarget(itemData)
         end
     end
     return nil
-end
-
--- The tooltip hint for a bulk target: fixed for most, but the bank move says
--- which way the copies will go.
-function BagStacks:GetBulkHintKey(target, itemData)
-    if target.GetHintKey then return target:GetHintKey(itemData) end
-    return target.HINT_KEY
 end
 
 return BagStacks

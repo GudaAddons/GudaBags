@@ -86,14 +86,14 @@ function InCombatLockdown() return inCombat end
 TradeFrame = {IsShown = function() return tradeShown end}
 MAX_TRADABLE_ITEMS = 6
 
-ns.Constants = {BAG_IDS = {0, 1}}
+ns.Constants = {BAG_IDS = {0, 1}, IsPlayerBagID = function(id) return id == 0 or id == 1 end}
 ns.GetItemInfo = function() return "Cloth" end
 function ns:Print(msg) printed[#printed + 1] = msg end
 ns:RegisterModule("Database", {
     GetSetting = function(_, key) return settings[key] end,
     IsItemProtected = function(_, itemID) return lockedItems[itemID] or false end,
 })
-ns:RegisterModule("MailBulkSend", {HINT_KEY = "HINT_MAIL_BULK", CanStart = function() return mailOpen end})
+ns:RegisterModule("MailBulkSend", {GetHintKey = function() return "HINT_MAIL_BULK" end, CanStart = function() return mailOpen end})
 
 LoadFile("Data/BagStacks.lua")
 LoadFile("UI/TradeBulkAdd.lua")
@@ -225,14 +225,17 @@ tradeShown = true
 inCombat = true
 T.check("off in combat", not TradeBulkAdd:CanStart())
 inCombat = false
+-- Trading beside a banker: a bank item must fall through to the bank move
+T.check("claims a bag item", TradeBulkAdd:CanStart({bagID = 1}))
+T.check("never claims a bank item", not TradeBulkAdd:CanStart({bagID = -1}))
 
 print("Bulk target resolver (click intercept + tooltip hint):")
 T.check("trade while trading", BagStacks:GetBulkTarget() == TradeBulkAdd)
 mailOpen = true
-T.check("mail first when its window is open", BagStacks:GetBulkTarget().HINT_KEY == "HINT_MAIL_BULK")
+T.check("mail first when its window is open", BagStacks:GetBulkTarget():GetHintKey() == "HINT_MAIL_BULK")
 mailOpen, tradeShown = false, false
 T.check("nothing otherwise, so Blizzard's split-stack stays", BagStacks:GetBulkTarget() == nil)
 tradeShown = true
-T.check("trade exposes its hint key", TradeBulkAdd.HINT_KEY == "HINT_TRADE_BULK")
+T.check("trade exposes its hint key", TradeBulkAdd:GetHintKey() == "HINT_TRADE_BULK")
 
 T.finish("bulk trade add fills trade slots 1-6 safely")

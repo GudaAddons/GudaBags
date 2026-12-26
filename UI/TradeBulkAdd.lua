@@ -16,9 +16,9 @@ local addonName, ns = ...
 local TradeBulkAdd = {}
 ns:RegisterModule("TradeBulkAdd", TradeBulkAdd)
 
-TradeBulkAdd.HINT_KEY = "HINT_TRADE_BULK"
 
 local L = ns.L
+local Constants = ns.Constants
 local Database = ns:GetModule("Database")
 local Events = ns:GetModule("Events")
 
@@ -70,12 +70,19 @@ end
 -- Preconditions
 -------------------------------------------------
 
+-- Tooltip hint shown while this shortcut would run
+function TradeBulkAdd:GetHintKey()
+    return "HINT_TRADE_BULK"
+end
+
 -- Cheap predicate used by BagStacks:GetBulkTarget() (PreClick intercept and the
 -- tooltip hint): false whenever the shortcut is not applicable, so a stray
 -- Shift+Right-Click elsewhere keeps Blizzard's split-stack behavior. Deliberately
 -- ignores isRunning: a click during a fill must still be intercepted (and then
--- ignored), not fall through to the split-stack frame.
-function TradeBulkAdd:CanStart()
+-- ignored), not fall through to the split-stack frame. Only bag items are claimed:
+-- the copies come from the bags, and a bank item must reach the bank move instead.
+function TradeBulkAdd:CanStart(itemData)
+    if itemData and not Constants.IsPlayerBagID(itemData.bagID) then return false end
     if not Database:GetSetting("tradeBulkAdd") then return false end
     if InCombatLockdown() then return false end
     return IsTradeOpen()

@@ -13,9 +13,9 @@ local addonName, ns = ...
 local MailBulkSend = {}
 ns:RegisterModule("MailBulkSend", MailBulkSend)
 
-MailBulkSend.HINT_KEY = "HINT_MAIL_BULK"
 
 local L = ns.L
+local Constants = ns.Constants
 local Database = ns:GetModule("Database")
 local Events = ns:GetModule("Events")
 local Utils = ns:GetModule("Utils")
@@ -94,10 +94,16 @@ end
 -- Preconditions
 -------------------------------------------------
 
+-- Tooltip hint shown while this shortcut would run
+function MailBulkSend:GetHintKey()
+    return "HINT_MAIL_BULK"
+end
+
 -- Cheap predicate used by ItemButton's PreClick: it must be false whenever the
 -- shortcut is not applicable, so a stray Shift+Right-Click never disturbs the
--- secure button's IDs.
-function MailBulkSend:CanStart()
+-- secure button's IDs. Only bag items are claimed: the copies come from the bags.
+function MailBulkSend:CanStart(itemData)
+    if itemData and not Constants.IsPlayerBagID(itemData.bagID) then return false end
     if not Database:GetSetting("mailBulkAttach") then return false end
     if isRunning then return false end
     if InCombatLockdown() then return false end

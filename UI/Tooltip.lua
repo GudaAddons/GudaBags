@@ -434,7 +434,7 @@ function Tooltip:AddTrackHint(button)
     local BagStacks = ns:GetModule("BagStacks")
     local bulkTarget = BagStacks and BagStacks:GetBulkTarget(button.itemData)
     if bulkTarget then
-        GameTooltip:AddLine(L[BagStacks:GetBulkHintKey(bulkTarget, button.itemData)], 0.7, 0.7, 0.7)
+        GameTooltip:AddLine(L[bulkTarget:GetHintKey(button.itemData)], 0.7, 0.7, 0.7)
     end
 end
 

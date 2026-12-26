@@ -12,8 +12,9 @@
 -- previous one is still being processed is dropped by the server. Before every
 -- take the mail is read again and the highest matching attachment goes first, so
 -- nothing depends on indexes saved at the start. Full bags (the client's own
--- error), a failed take (MAIL_FAILED), the mail closing or a stalled answer end the
--- run. COD mail is never bulk-taken: every take costs money and Blizzard asks to
+-- error), a failed take (MAIL_FAILED), the mail closing or turning into another
+-- mail, or no progress for TAKE_TIMEOUT (no answer, or a server that stays busy)
+-- end the run. COD mail is never bulk-taken: every take costs money and Blizzard asks to
 -- confirm each one.
 
 local addonName, ns = ...
@@ -28,10 +29,11 @@ local Events = ns:GetModule("Events")
 local MAX_ATTACHMENTS = ATTACHMENTS_MAX_RECEIVE or 16
 -- Gap between takes, and between checks while the server is busy (Open All's pace)
 local TAKE_PACE = 0.15
--- Seconds one take may go unanswered before the run gives up
+-- Seconds the run may go without progress (a take answered) before it gives up
 local TAKE_TIMEOUT = 3
 
-local run = nil      -- { mailIndex, itemID, waiting = attachIndex or nil }
+-- { mailIndex, sender, subject, itemID, waiting = attachIndex or nil, deadline }
+local run = nil
 local runToken = 0   -- bumped per take, so a stale timeout never ends a newer one
 
 -------------------------------------------------
@@ -52,6 +54,13 @@ end
 local function IsCOD(mailIndex)
     local _, _, _, _, _, codAmount = GetInboxHeaderInfo(mailIndex)
     return codAmount ~= nil and codAmount > 0
+end
+
+-- Who sent the mail at mailIndex and its subject: what tells the run's mail apart
+-- from the one that slides into its index if the server deletes it
+local function MailIdentity(mailIndex)
+    local _, _, sender, subject = GetInboxHeaderInfo(mailIndex)
+    return sender, subject
 end
 
 local function IsServerBusy()
@@ -115,6 +124,11 @@ TakeNext = function()
         Finish()
         return
     end
+    local sender, subject = MailIdentity(run.mailIndex)
+    if sender ~= run.sender or subject ~= run.subject or GetTime() > run.deadline then
+        Finish()
+        return
+    end
     if IsServerBusy() then
         ScheduleNext()
         return
@@ -140,6 +154,7 @@ local function OnInboxUpdate()
     if AttachmentItemID(run.mailIndex, run.waiting) == run.itemID then return end
     run.waiting = nil
     runToken = runToken + 1  -- answered: retire this take's timeout
+    run.deadline = GetTime() + TAKE_TIMEOUT
     ScheduleNext()
 end
 
@@ -155,7 +170,11 @@ function MailBulkTake:Start(mailIndex, attachIndex)
     local itemID = AttachmentItemID(mailIndex, attachIndex)
     if not itemID then return end
 
-    run = { mailIndex = mailIndex, itemID = itemID }
+    local sender, subject = MailIdentity(mailIndex)
+    run = {
+        mailIndex = mailIndex, sender = sender, subject = subject, itemID = itemID,
+        deadline = GetTime() + TAKE_TIMEOUT,
+    }
     Events:Register("MAIL_INBOX_UPDATE", OnInboxUpdate, "MailBulkTake")
     Events:Register("UI_ERROR_MESSAGE", OnUIError, "MailBulkTake")
     Events:Register("MAIL_FAILED", Finish, "MailBulkTake")
@@ -163,6 +182,7 @@ function MailBulkTake:Start(mailIndex, attachIndex)
     TakeNext()
 end
 
+-- For tests: the click and the hint both read it through CanStart
 function MailBulkTake:IsRunning()
     return run ~= nil
 end
@@ -185,41 +205,30 @@ end
 -- added once from OnEnter vanishes a frame later. Hooking that function instead
 -- re-adds the hint after every rebuild.
 local function AddAttachmentHint(button)
+    if GameTooltip:GetOwner() ~= button then return end
     local mailIndex = OpenMailIndex()
     if not MailBulkTake:CanStart(mailIndex) then return end
-    if GameTooltip:GetOwner() ~= button then return end
     local itemID = AttachmentItemID(mailIndex, button:GetID())
     if not itemID or CountAttachments(mailIndex, itemID) < 2 then return end
     GameTooltip:AddLine(L["HINT_MAIL_BULK_TAKE"], 0.7, 0.7, 0.7)
     GameTooltip:Show()
 end
 
--- The buttons and OpenMailAttachment_OnEnter belong to Blizzard's mail UI, loaded
--- before us on the clients we know of. Hooking is still tried again when
--- Blizzard_MailFrame loads and on MAIL_SHOW, in case a client loads it on demand:
--- each button and the tooltip function are hooked once, whenever first found.
--- Only hooks: Blizzard's own handlers still run.
-local hookedButtons = {}
-local tooltipHooked = false
-local function HookAttachmentButtons()
-    local array = OpenMailFrame and OpenMailFrame.OpenMailAttachments
+-- The buttons (static XML, OpenMailAttachmentButton1..16) and
+-- OpenMailAttachment_OnEnter belong to Blizzard's mail UI, which is not load-on-
+-- demand on the clients we ship for. Hooked once at login, not at file scope (dev
+-- guide: availability is checked after login). Only hooks: Blizzard's own handlers
+-- still run.
+Events:OnPlayerLogin(function()
     for i = 1, MAX_ATTACHMENTS do
-        local button = _G["OpenMailAttachmentButton" .. i] or (array and array[i])
-        if button and not hookedButtons[button] then
-            hookedButtons[button] = true
+        local button = _G["OpenMailAttachmentButton" .. i]
+        if button then
             button:HookScript("OnClick", OnAttachmentClick)
         end
     end
-    if not tooltipHooked and type(OpenMailAttachment_OnEnter) == "function" then
-        tooltipHooked = true
+    if type(OpenMailAttachment_OnEnter) == "function" then
         hooksecurefunc("OpenMailAttachment_OnEnter", AddAttachmentHint)
     end
-end
-
-HookAttachmentButtons()
-Events:Register("ADDON_LOADED", function(_, loadedAddon)
-    if loadedAddon == "Blizzard_MailFrame" then HookAttachmentButtons() end
 end, MailBulkTake)
-Events:Register("MAIL_SHOW", HookAttachmentButtons, MailBulkTake)
 
 return MailBulkTake

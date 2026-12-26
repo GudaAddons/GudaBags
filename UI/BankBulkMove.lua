@@ -23,27 +23,17 @@ ns:RegisterModule("BankBulkMove", BankBulkMove)
 local Constants = ns.Constants
 local Database = ns:GetModule("Database")
 
-local C_Container_GetContainerNumSlots = C_Container.GetContainerNumSlots
-local C_Container_GetContainerItemInfo = C_Container.GetContainerItemInfo
 local C_Container_UseContainerItem = C_Container.UseContainerItem
 
 local HINT_DEPOSIT = "HINT_BANK_BULK_DEPOSIT"
 local HINT_WITHDRAW = "HINT_BANK_BULK_WITHDRAW"
 
-local function Contains(list, bagID)
-    for i = 1, #list do
-        if list[i] == bagID then return true end
-    end
-    return false
-end
-
 -- The containers holding every copy that moves with a click on bagID, and whether
 -- they are the carried bags. nil for anything else (keyring, guild bank, mail).
 local function SourceContainers(bagID)
-    if bagID == nil then return nil end
     if Constants.IsPlayerBagID(bagID) then return Constants.BAG_IDS, true end
-    if Contains(Constants.BANK_BAG_IDS, bagID) then return Constants.BANK_BAG_IDS, false end
-    if Contains(Constants.WARBAND_BANK_TAB_IDS, bagID) then return Constants.WARBAND_BANK_TAB_IDS, false end
+    if Constants.IsBankBagID(bagID) then return Constants.BANK_BAG_IDS, false end
+    if Constants.IsWarbandTabID(bagID) then return Constants.WARBAND_BANK_TAB_IDS, false end
     return nil
 end
 
@@ -70,35 +60,21 @@ function BankBulkMove:GetHintKey(itemData)
     return HINT_WITHDRAW
 end
 
--- Every stack of itemID in containers that is not mid-move, in container order:
--- { { bagID, slot }, ... }. Protected and soulbound stacks are included.
-function BankBulkMove:CollectStacks(itemID, containers)
-    local stacks = {}
-    for _, bagID in ipairs(containers) do
-        local numSlots = C_Container_GetContainerNumSlots(bagID) or 0
-        for slot = 1, numSlots do
-            local info = C_Container_GetContainerItemInfo(bagID, slot)
-            if info and info.itemID == itemID and not info.isLocked then
-                stacks[#stacks + 1] = { bagID = bagID, slot = slot }
-            end
-        end
-    end
-    return stacks
-end
-
 function BankBulkMove:Start(itemID, itemLink, bagID)
     if not itemID or not CanMoveFrom(bagID) then return end
 
+    local BagStacks = ns:GetModule("BagStacks")
     local containers, fromBags = SourceContainers(bagID)
     -- Into the bank view on screen; out of the bank the client always picks the bags
-    local bankType = fromBags and ns:GetModule("BagStacks"):GetBankDepositType() or nil
+    local bankType = fromBags and BagStacks:GetBankDepositType() or nil
 
     -- An item already on the cursor would be swapped into the first stack's slot
     if CursorHasItem() then
         ClearCursor()
     end
 
-    for _, stack in ipairs(self:CollectStacks(itemID, containers)) do
+    -- Every ready stack, protected and soulbound included: nothing leaves the player
+    for _, stack in ipairs(BagStacks:CollectStacks(itemID, containers)) do
         C_Container_UseContainerItem(stack.bagID, stack.slot, nil, bankType)
     end
 end

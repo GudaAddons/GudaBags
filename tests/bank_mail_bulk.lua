@@ -20,11 +20,18 @@ local cursor = nil
 function CursorHasItem() return cursor ~= nil end
 function ClearCursor() cursor = nil end
 
-local handlers = {}
+local handlers, loginFns = {}, {}
 ns:RegisterModule("Events", {
     Register = function(_, event, fn, owner) handlers[event] = handlers[event] or {}; handlers[event][owner] = fn end,
     UnregisterAll = function(_, owner) for _, byOwner in pairs(handlers) do byOwner[owner] = nil end end,
+    OnPlayerLogin = function(_, fn) loginFns[#loginFns + 1] = fn end,
 })
+local function Login()
+    for _, fn in ipairs(loginFns) do fn() end
+    loginFns = {}
+end
+local now = 1000
+function GetTime() return now end
 local function Fire(event, ...)
     local list = {}
     for _, fn in pairs(handlers[event] or {}) do list[#list + 1] = fn end
@@ -47,6 +54,8 @@ local bagSet = {[0] = true, [1] = true}
 ns.Constants = {
     BAG_IDS = BAGS, BANK_BAG_IDS = BANK, WARBAND_BANK_TAB_IDS = WARBAND,
     IsPlayerBagID = function(id) return id ~= nil and bagSet[id] == true end,
+    IsBankBagID = function(id) return id == -1 or id == 6 end,
+    IsWarbandTabID = function(id) return id == 13 end,
 }
 Enum.BankType = {Account = 2}
 
@@ -76,9 +85,14 @@ end
 
 ns:RegisterModule("BankScanner", {IsBankOpen = function() return bankOpen end})
 ns:RegisterModule("BankFrame.BankFooter", {GetCurrentBankType = function() return bankView end})
--- Mail and trade shortcuts closed: their windows are not open at the bank
-ns:RegisterModule("MailBulkSend", {HINT_KEY = "HINT_MAIL_BULK", CanStart = function() return false end})
-ns:RegisterModule("TradeBulkAdd", {HINT_KEY = "HINT_TRADE_BULK", CanStart = function() return false end})
+-- Mail send is closed at the bank. Trade can be open beside a banker; like the
+-- real module (covered in tests/trade_bulk.lua) it only claims bag items.
+local tradeOpen = false
+ns:RegisterModule("MailBulkSend", {GetHintKey = function() return "HINT_MAIL_BULK" end, CanStart = function() return false end})
+ns:RegisterModule("TradeBulkAdd", {
+    GetHintKey = function() return "HINT_TRADE_BULK" end,
+    CanStart = function(_, d) return tradeOpen and (d == nil or bagSet[d.bagID] == true) end,
+})
 
 LoadFile("Data/BagStacks.lua")
 LoadFile("UI/BankBulkMove.lua")
@@ -102,9 +116,12 @@ bankOpen, bankView = true, "character"
 World()
 T.check("bank open: bag item picks the bank move", BagStacks:GetBulkTarget({bagID = 0}) == BankBulkMove)
 T.check("bank open: bank item picks the bank move", BagStacks:GetBulkTarget({bagID = -1}) == BankBulkMove)
-T.check("bag item hints 'to bank'", BagStacks:GetBulkHintKey(BankBulkMove, {bagID = 1}) == "HINT_BANK_BULK_DEPOSIT")
-T.check("bank item hints 'to bags'", BagStacks:GetBulkHintKey(BankBulkMove, {bagID = 6}) == "HINT_BANK_BULK_WITHDRAW")
-T.check("mail/trade keep their fixed hint", BagStacks:GetBulkHintKey({HINT_KEY = "X"}, {bagID = 0}) == "X")
+T.check("bag item hints 'to bank'", BankBulkMove:GetHintKey({bagID = 1}) == "HINT_BANK_BULK_DEPOSIT")
+T.check("bank item hints 'to bags'", BankBulkMove:GetHintKey({bagID = 6}) == "HINT_BANK_BULK_WITHDRAW")
+tradeOpen = true
+T.check("trading at the bank: a bag item still trades", BagStacks:GetBulkTarget({bagID = 0}):GetHintKey() == "HINT_TRADE_BULK")
+T.check("trading at the bank: a bank item goes to the bags", BagStacks:GetBulkTarget({bagID = -1}) == BankBulkMove)
+tradeOpen = false
 T.check("keyring / unknown container: no bank move", not BankBulkMove:CanStart({bagID = -2}))
 bankOpen = false
 T.check("bank closed: no target", BagStacks:GetBulkTarget({bagID = 0}) == nil)
@@ -156,7 +173,11 @@ local mails, takes, mailboxOpen
 ns:RegisterModule("MailScanner", {IsMailboxOpen = function() return mailboxOpen end})
 InboxFrame = {openMailID = 0}
 ERR_INV_FULL, ERR_ITEM_MAX_COUNT = "Inventory is full.", "You can't carry any more of those items."
-function GetInboxHeaderInfo(i) local m = mails[i]; return nil, nil, "Bob", "Ore", 0, m and m.cod or 0 end
+function GetInboxHeaderInfo(i)
+    local m = mails[i]
+    if not m then return nil end
+    return nil, nil, m.sender or "Bob", m.subject or "Ore", 0, m.cod or 0
+end
 function GetInboxItem(i, a)
     local itemID = mails[i] and mails[i].items[a]
     if itemID then return "item", itemID, "icon", 1 end
@@ -198,6 +219,7 @@ local function Settle() serverBusy = false end
 -- One take answered and settled, then the pace gap
 local function Step() Ack(); Settle(); Pace() end
 local function ResetMail(list)
+    Fire("MAIL_CLOSED")  -- end any run a previous check left going
     mails, takes, pendingTake, serverBusy, dropped, timers = list, {}, nil, false, 0, {}
     mailboxOpen, InboxFrame.openMailID = true, 1
 end
@@ -224,9 +246,11 @@ GameTooltip = {
 function OpenMailAttachment_OnEnter(self)
     tooltipOwner, tooltipLines = self, {"item name"}
 end
+local secureHooks = 0
 function hooksecurefunc(name, fn)
     local orig = _G[name]
     _G[name] = function(...) orig(...); fn(...) end
+    secureHooks = secureHooks + 1
 end
 local shift, ctrl, alt = false, false, false
 function IsShiftKeyDown() return shift end
@@ -235,10 +259,11 @@ function IsAltKeyDown() return alt end
 
 LoadFile("UI/MailFrame/MailBulkTake.lua")
 local MailBulkTake = ns:GetModule("MailBulkTake")
-T.check("every attachment button hooked at load", hooks.OnClick and hooks.OnClick[1] and hooks.OnClick[16])
-Fire("ADDON_LOADED", "Blizzard_MailFrame")
+T.check("nothing hooked at file load", hookCount == 0 and secureHooks == 0)
+Login()
+T.check("every attachment button hooked at login", hooks.OnClick and hooks.OnClick[1] and hooks.OnClick[16])
 Fire("MAIL_SHOW")
-T.check("each button hooked only once", hookCount == 16)
+T.check("each button and the tooltip hooked exactly once", hookCount == 16 and secureHooks == 1)
 
 print("Mail take:")
 ResetMail({{items = {ORE, CLOTH, ORE, ORE}}})
@@ -305,6 +330,26 @@ OnlyTimeouts()  -- the answered first take's 3 s timeout fires late
 T.check("an answered take's timeout never ends the run", MailBulkTake:IsRunning())
 Pace()
 T.check("and the next take still goes out", #takes == 2)
+
+ResetMail({{items = {ORE, ORE, ORE}}})
+MailBulkTake:Start(1, 1)
+Ack()
+now = now + 2; Pace()
+T.check("server busy, deadline not yet passed: still waiting", MailBulkTake:IsRunning() and #takes == 1)
+now = now + 2; Pace()
+T.check("server stays busy past the deadline: run ends", not MailBulkTake:IsRunning())
+T.check("so the shortcut works again", MailBulkTake:CanStart(1))
+Settle()
+
+-- The server deletes an emptied mail; the next mail slides into its index while
+-- the open-mail index still matches
+ResetMail({{items = {ORE}, sender = "Bob"}, {items = {ORE, ORE}, sender = "Ann"}})
+MailBulkTake:Start(1, 1)
+Ack(); Settle()
+table.remove(mails, 1)
+Pace()
+T.check("the mail that slid into its place is never touched", #takes == 1 and #mails[1].items == 2)
+T.check("run ended", not MailBulkTake:IsRunning())
 
 ResetMail({{items = {ORE, ORE}}})
 MailBulkTake:Start(1, 1)

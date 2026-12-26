@@ -204,6 +204,25 @@ function Constants.IsPlayerBagID(bagID)
     return bagID ~= nil and BAG_ID_SET[bagID] == true
 end
 
+-- The same membership tests for the bank side: the character bank's containers
+-- (BANK_BAG_IDS) and the Retail warband bank tabs. Built from the id lists above,
+-- so they can never disagree with the containers the bank actually scans.
+local BANK_BAG_ID_SET, WARBAND_TAB_ID_SET = {}, {}
+for _, bagID in ipairs(Constants.BANK_BAG_IDS) do
+    BANK_BAG_ID_SET[bagID] = true
+end
+for _, bagID in ipairs(Constants.WARBAND_BANK_TAB_IDS) do
+    WARBAND_TAB_ID_SET[bagID] = true
+end
+
+function Constants.IsBankBagID(bagID)
+    return bagID ~= nil and BANK_BAG_ID_SET[bagID] == true
+end
+
+function Constants.IsWarbandTabID(bagID)
+    return bagID ~= nil and WARBAND_TAB_ID_SET[bagID] == true
+end
+
 -- Keyring bag ID, nil on flavors without one. Gated by Features.HasKeyring so the
 -- list of keyring flavors has a single owner.
 --
