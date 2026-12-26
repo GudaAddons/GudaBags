@@ -759,11 +759,12 @@ Constants.CATEGORY_UI = {
 
     -- Settings popup
     POPUP_WIDTH = 620,
-    -- 592 = 560 + one schema row: HorizontalRow DEFAULT_HEIGHT (22) plus the
-    -- VerticalStack spacing (10) used by CreateTabFromSchema. Bumped when the
-    -- Bulk mail attach row was added to the General tab's Automation section.
+    -- Each schema row costs 32: HorizontalRow DEFAULT_HEIGHT (22) plus the
+    -- VerticalStack spacing (10) used by CreateTabFromSchema. 560 + 32 for the
+    -- Bulk mail attach row, + 32 for the bulk bank & mailbox row, both in the
+    -- General tab's Automation section.
     -- The schema tabs do not scroll, so this height must cover the tallest tab.
-    POPUP_HEIGHT = 592,
+    POPUP_HEIGHT = 624,
     POPUP_PADDING = 16,
 
     -- Editor
