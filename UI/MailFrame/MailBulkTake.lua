@@ -6,11 +6,15 @@
 -- click to HandleModifiedItemClick (chat link) and take nothing, so a hook that
 -- runs after Blizzard's OnClick can take the copies without a double take.
 --
--- Takes go one at a time: each waits until its attachment has left the mail
--- (MAIL_INBOX_UPDATE) before the next, because the server answers every take on
--- its own. Full bags (the client's own error), the mail closing or a stalled
--- answer end the run. COD mail is never bulk-taken: every take costs money and
--- Blizzard asks to confirm each one.
+-- Takes are paced the way Blizzard's own Open All paces them: one at a time, the
+-- next only after the attachment has left the mail (MAIL_INBOX_UPDATE), a short
+-- gap later and once the server has no command pending -- a take sent while the
+-- previous one is still being processed is dropped by the server. Before every
+-- take the mail is read again and the highest matching attachment goes first, so
+-- nothing depends on indexes saved at the start. Full bags (the client's own
+-- error), a failed take (MAIL_FAILED), the mail closing or a stalled answer end the
+-- run. COD mail is never bulk-taken: every take costs money and Blizzard asks to
+-- confirm each one.
 
 local addonName, ns = ...
 
@@ -22,10 +26,12 @@ local Database = ns:GetModule("Database")
 local Events = ns:GetModule("Events")
 
 local MAX_ATTACHMENTS = ATTACHMENTS_MAX_RECEIVE or 16
--- Seconds to wait for the server to answer one take before giving up
+-- Gap between takes, and between checks while the server is busy (Open All's pace)
+local TAKE_PACE = 0.15
+-- Seconds one take may go unanswered before the run gives up
 local TAKE_TIMEOUT = 3
 
-local run = nil      -- { mailIndex, itemID, queue = { attachIndex, ... }, pos, waiting }
+local run = nil      -- { mailIndex, itemID, waiting = attachIndex or nil }
 local runToken = 0   -- bumped per take, so a stale timeout never ends a newer one
 
 -------------------------------------------------
@@ -48,6 +54,10 @@ local function IsCOD(mailIndex)
     return codAmount ~= nil and codAmount > 0
 end
 
+local function IsServerBusy()
+    return C_Mail ~= nil and C_Mail.IsCommandPending ~= nil and C_Mail.IsCommandPending()
+end
+
 local function AttachmentItemID(mailIndex, attachIndex)
     local _, itemID = GetInboxItem(mailIndex, attachIndex)
     if type(itemID) == "number" then return itemID end
@@ -55,18 +65,15 @@ local function AttachmentItemID(mailIndex, attachIndex)
     return link and tonumber(link:match("item:(%d+)")) or nil
 end
 
--- Attachment indexes in mailIndex holding itemID, in attachment order
-function MailBulkTake:CollectAttachments(mailIndex, itemID)
-    local list = {}
-    for i = 1, MAX_ATTACHMENTS do
-        if AttachmentItemID(mailIndex, i) == itemID then
-            list[#list + 1] = i
-        end
+-- The highest attachment index in mailIndex still holding itemID, or nil
+local function LastAttachment(mailIndex, itemID)
+    for i = MAX_ATTACHMENTS, 1, -1 do
+        if AttachmentItemID(mailIndex, i) == itemID then return i end
     end
-    return list
+    return nil
 end
 
--- Same count without a table: runs on every attachment tooltip
+-- Counts copies without a table: runs on every tooltip frame while hovering
 local function CountAttachments(mailIndex, itemID)
     local n = 0
     for i = 1, MAX_ATTACHMENTS do
@@ -92,38 +99,48 @@ local function Finish()
     Events:UnregisterAll("MailBulkTake")
 end
 
-local function TakeNext()
+local TakeNext
+
+-- Run TakeNext after the pace gap, unless this run has ended or been replaced by then
+local function ScheduleNext()
+    local current = run
+    C_Timer.After(TAKE_PACE, function()
+        if run == current then TakeNext() end
+    end)
+end
+
+TakeNext = function()
     if not run then return end
     if OpenMailIndex() ~= run.mailIndex or not IsMailboxOpen() then
         Finish()
         return
     end
-
-    -- Skip attachments that are already gone (taken by hand meanwhile)
-    while run.pos <= #run.queue
-        and AttachmentItemID(run.mailIndex, run.queue[run.pos]) ~= run.itemID do
-        run.pos = run.pos + 1
+    if IsServerBusy() then
+        ScheduleNext()
+        return
     end
-    if run.pos > #run.queue then
+
+    local attachIndex = LastAttachment(run.mailIndex, run.itemID)
+    if not attachIndex then
         Finish()
         return
     end
 
-    run.waiting = run.queue[run.pos]
+    run.waiting = attachIndex
     runToken = runToken + 1
     local token = runToken
     C_Timer.After(TAKE_TIMEOUT, function()
         if token == runToken then Finish() end
     end)
-    TakeInboxItem(run.mailIndex, run.waiting)
+    TakeInboxItem(run.mailIndex, attachIndex)
 end
 
 local function OnInboxUpdate()
     if not (run and run.waiting) then return end
     if AttachmentItemID(run.mailIndex, run.waiting) == run.itemID then return end
     run.waiting = nil
-    run.pos = run.pos + 1
-    TakeNext()
+    runToken = runToken + 1  -- answered: retire this take's timeout
+    ScheduleNext()
 end
 
 -- Bags full: the client has already said so; stop instead of asking again
@@ -138,12 +155,10 @@ function MailBulkTake:Start(mailIndex, attachIndex)
     local itemID = AttachmentItemID(mailIndex, attachIndex)
     if not itemID then return end
 
-    local queue = self:CollectAttachments(mailIndex, itemID)
-    if #queue == 0 then return end
-
-    run = { mailIndex = mailIndex, itemID = itemID, queue = queue, pos = 1 }
+    run = { mailIndex = mailIndex, itemID = itemID }
     Events:Register("MAIL_INBOX_UPDATE", OnInboxUpdate, "MailBulkTake")
     Events:Register("UI_ERROR_MESSAGE", OnUIError, "MailBulkTake")
+    Events:Register("MAIL_FAILED", Finish, "MailBulkTake")
     Events:Register("MAIL_CLOSED", Finish, "MailBulkTake")
     TakeNext()
 end
@@ -164,8 +179,12 @@ local function OnAttachmentClick(button, mouseButton)
     MailBulkTake:Start(OpenMailIndex(), button:GetID())
 end
 
--- Hint only where the shortcut does more than a plain click: 2+ copies, no COD
-local function OnAttachmentEnter(button)
+-- Hint only where the shortcut does more than a plain click: 2+ copies, no COD.
+-- Blizzard rebuilds the attachment tooltip every frame while hovering (the button's
+-- OnUpdate calls OpenMailAttachment_OnEnter, whose SetOwner wipes it), so a line
+-- added once from OnEnter vanishes a frame later. Hooking that function instead
+-- re-adds the hint after every rebuild.
+local function AddAttachmentHint(button)
     local mailIndex = OpenMailIndex()
     if not MailBulkTake:CanStart(mailIndex) then return end
     if GameTooltip:GetOwner() ~= button then return end
@@ -175,13 +194,13 @@ local function OnAttachmentEnter(button)
     GameTooltip:Show()
 end
 
--- The buttons belong to Blizzard's mail UI. On modern clients (WoW: Forever) that
--- is the Blizzard_MailFrame addon, which the client loads on the first MAIL_SHOW --
--- possibly after our own MAIL_SHOW handler ran, so the buttons may not exist yet.
--- Each button is hooked once, whenever it is first found, and every chance is
--- taken: at load (older clients), when Blizzard_MailFrame loads, and on MAIL_SHOW
--- both now and a frame later. Only hooks: Blizzard's own handlers still run.
+-- The buttons and OpenMailAttachment_OnEnter belong to Blizzard's mail UI, loaded
+-- before us on the clients we know of. Hooking is still tried again when
+-- Blizzard_MailFrame loads and on MAIL_SHOW, in case a client loads it on demand:
+-- each button and the tooltip function are hooked once, whenever first found.
+-- Only hooks: Blizzard's own handlers still run.
 local hookedButtons = {}
+local tooltipHooked = false
 local function HookAttachmentButtons()
     local array = OpenMailFrame and OpenMailFrame.OpenMailAttachments
     for i = 1, MAX_ATTACHMENTS do
@@ -189,8 +208,11 @@ local function HookAttachmentButtons()
         if button and not hookedButtons[button] then
             hookedButtons[button] = true
             button:HookScript("OnClick", OnAttachmentClick)
-            button:HookScript("OnEnter", OnAttachmentEnter)
         end
+    end
+    if not tooltipHooked and type(OpenMailAttachment_OnEnter) == "function" then
+        tooltipHooked = true
+        hooksecurefunc("OpenMailAttachment_OnEnter", AddAttachmentHint)
     end
 end
 
@@ -198,9 +220,6 @@ HookAttachmentButtons()
 Events:Register("ADDON_LOADED", function(_, loadedAddon)
     if loadedAddon == "Blizzard_MailFrame" then HookAttachmentButtons() end
 end, MailBulkTake)
-Events:Register("MAIL_SHOW", function()
-    HookAttachmentButtons()
-    C_Timer.After(0, HookAttachmentButtons)
-end, MailBulkTake)
+Events:Register("MAIL_SHOW", HookAttachmentButtons, MailBulkTake)
 
 return MailBulkTake

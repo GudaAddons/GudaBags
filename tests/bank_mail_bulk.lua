@@ -162,34 +162,57 @@ function GetInboxItem(i, a)
     if itemID then return "item", itemID, "icon", 1 end
 end
 function GetInboxItemLink() return nil end
--- A take lands only when the server answers (Ack)
-local pendingTake
-function TakeInboxItem(i, a) takes[#takes + 1] = a; pendingTake = {i, a} end
+-- Timers carry their delay here, so the pace gap (0.15 s) and the 3 s stall
+-- timeout can be run separately.
+timers = {}
+C_Timer.After = function(delay, fn) timers[#timers + 1] = {delay = delay, fn = fn} end
+local function RunTimers(maxDelay, minDelay)
+    local due, keep = {}, {}
+    for _, t in ipairs(timers) do
+        if t.delay <= maxDelay and t.delay >= (minDelay or 0) then due[#due + 1] = t else keep[#keep + 1] = t end
+    end
+    timers = keep
+    for _, t in ipairs(due) do t.fn() end
+end
+local function Pace() RunTimers(1) end     -- the gap between takes passes
+local function Stall() RunTimers(99) end   -- the stall timeout passes too
+local function OnlyTimeouts() RunTimers(99, 1) end
+
+-- The server: a take sent while the previous command is still pending is
+-- dropped, as the live client does; the take lands when the server answers (Ack)
+-- and the command stays pending a moment longer (Settle).
+local pendingTake, serverBusy, dropped
+C_Mail = {IsCommandPending = function() return serverBusy end}
+function TakeInboxItem(i, a)
+    if serverBusy then dropped = dropped + 1; return end
+    takes[#takes + 1] = a
+    pendingTake, serverBusy = {i, a}, true
+end
 local function Ack()
     if not pendingTake then return end
     mails[pendingTake[1]].items[pendingTake[2]] = nil
     pendingTake = nil
     Fire("MAIL_INBOX_UPDATE")
 end
+local function Settle() serverBusy = false end
+-- One take answered and settled, then the pace gap
+local function Step() Ack(); Settle(); Pace() end
 local function ResetMail(list)
-    mails, takes, pendingTake, timers = list, {}, nil, {}
+    mails, takes, pendingTake, serverBusy, dropped, timers = list, {}, nil, false, 0, {}
     mailboxOpen, InboxFrame.openMailID = true, 1
 end
 
--- Blizzard's attachment buttons, so the hooks can be driven. Created only after
--- the first MAIL_SHOW, as on WoW: Forever where Blizzard_MailFrame loads on demand.
+-- Blizzard's attachment buttons and tooltip function, so the hooks can be driven
 local hooks, hookCount = {}, 0
-local function CreateAttachmentButtons()
-    for i = 1, 16 do
-        local b = {id = i}
-        function b:GetID() return self.id end
-        function b:HookScript(script, fn)
-            hooks[script] = hooks[script] or {}
-            hooks[script][self.id] = fn
-            hookCount = hookCount + 1
-        end
-        _G["OpenMailAttachmentButton" .. i] = b
+for i = 1, 16 do
+    local b = {id = i}
+    function b:GetID() return self.id end
+    function b:HookScript(script, fn)
+        hooks[script] = hooks[script] or {}
+        hooks[script][self.id] = fn
+        hookCount = hookCount + 1
     end
+    _G["OpenMailAttachmentButton" .. i] = b
 end
 local tooltipLines, tooltipOwner = {}, nil
 GameTooltip = {
@@ -197,6 +220,14 @@ GameTooltip = {
     AddLine = function(_, text) tooltipLines[#tooltipLines + 1] = text end,
     Show = function() end,
 }
+-- Blizzard's: SetOwner + SetInboxItem wipe the tooltip and refill it
+function OpenMailAttachment_OnEnter(self)
+    tooltipOwner, tooltipLines = self, {"item name"}
+end
+function hooksecurefunc(name, fn)
+    local orig = _G[name]
+    _G[name] = function(...) orig(...); fn(...) end
+end
 local shift, ctrl, alt = false, false, false
 function IsShiftKeyDown() return shift end
 function IsControlKeyDown() return ctrl end
@@ -204,29 +235,35 @@ function IsAltKeyDown() return alt end
 
 LoadFile("UI/MailFrame/MailBulkTake.lua")
 local MailBulkTake = ns:GetModule("MailBulkTake")
-timers = {}
-Fire("MAIL_SHOW")              -- our handler runs before Blizzard's mail UI exists
-T.check("no buttons yet: nothing hooked", hookCount == 0)
-CreateAttachmentButtons()      -- Blizzard_MailFrame loads during the same MAIL_SHOW
-FlushTimers()
-T.check("buttons that appear after MAIL_SHOW get hooked", hooks.OnClick and hooks.OnClick[1] and hooks.OnEnter[16])
+T.check("every attachment button hooked at load", hooks.OnClick and hooks.OnClick[1] and hooks.OnClick[16])
 Fire("ADDON_LOADED", "Blizzard_MailFrame")
-Fire("MAIL_SHOW"); FlushTimers()
-T.check("each button hooked only once", hookCount == 32)
+Fire("MAIL_SHOW")
+T.check("each button hooked only once", hookCount == 16)
 
 print("Mail take:")
 ResetMail({{items = {ORE, CLOTH, ORE, ORE}}})
 shift = true
 hooks.OnClick[3](_G.OpenMailAttachmentButton3, "RightButton")
 shift = false
-T.check("Shift+Right-Click starts with the first copy", #takes == 1 and takes[1] == 1)
+T.check("Shift+Right-Click takes the highest copy first", #takes == 1 and takes[1] == 4)
 MailBulkTake:Start(1, 1)
 T.check("a second click while running is ignored", #takes == 1)
 Ack()
-T.check("next copy only after the server's answer", #takes == 2 and takes[2] == 3)
-Ack(); Ack()
-T.check("every copy taken, the other item left", #takes == 3 and mails[1].items[2] == CLOTH)
+Pace()
+T.check("server still busy after its answer: next take waits", #takes == 1 and dropped == 0)
+Pace()
+T.check("still busy: keeps waiting", #takes == 1 and dropped == 0)
+Settle(); Pace()
+T.check("server free: next copy taken", #takes == 2 and takes[2] == 3)
+Step(); Step()
+T.check("every copy taken, the other item left", #takes == 3 and takes[3] == 1 and mails[1].items[2] == CLOTH)
+T.check("no take was ever dropped", dropped == 0)
 T.check("run over", not MailBulkTake:IsRunning())
+
+ResetMail({{items = {ORE, ORE, ORE, ORE, ORE, ORE, ORE, ORE, ORE, ORE, ORE, ORE}}})
+MailBulkTake:Start(1, 5)
+for _ = 1, 12 do Step() end
+T.check("a 12-attachment mail is emptied of that item", #takes == 12 and next(mails[1].items) == nil)
 
 ResetMail({{items = {ORE, ORE}}})
 hooks.OnClick[1](_G.OpenMailAttachmentButton1, "RightButton")
@@ -247,13 +284,27 @@ T.check("COD mail: nothing taken", #takes == 0)
 ResetMail({{items = {ORE, ORE, ORE}}})
 MailBulkTake:Start(1, 1)
 Fire("UI_ERROR_MESSAGE", 3, ERR_INV_FULL)
-Ack()
+Step()
 T.check("bags full: stops after the refused take", #takes == 1 and not MailBulkTake:IsRunning())
+
+ResetMail({{items = {ORE, ORE, ORE}}})
+MailBulkTake:Start(1, 1)
+Fire("MAIL_FAILED", ORE)
+Step()
+T.check("a failed take ends the run", #takes == 1 and not MailBulkTake:IsRunning())
 
 ResetMail({{items = {ORE, ORE}}})
 MailBulkTake:Start(1, 1)
-FlushTimers()
+Stall()
 T.check("no answer: the run times out", not MailBulkTake:IsRunning())
+
+ResetMail({{items = {ORE, ORE, ORE}}})
+MailBulkTake:Start(1, 1)
+Ack(); Settle()
+OnlyTimeouts()  -- the answered first take's 3 s timeout fires late
+T.check("an answered take's timeout never ends the run", MailBulkTake:IsRunning())
+Pace()
+T.check("and the next take still goes out", #takes == 2)
 
 ResetMail({{items = {ORE, ORE}}})
 MailBulkTake:Start(1, 1)
@@ -263,9 +314,9 @@ T.check("mailbox closed: run ends", not MailBulkTake:IsRunning())
 ResetMail({{items = {ORE, ORE, ORE}}})
 MailBulkTake:Start(1, 1)
 mails[1].items[2] = nil  -- taken by hand meanwhile
-Ack()
-T.check("an attachment already gone is skipped", #takes == 2 and takes[2] == 3)
-Ack()
+Step()
+T.check("an attachment already gone is skipped", #takes == 2 and takes[2] == 1)
+Step()
 
 ResetMail({{items = {ORE, ORE}}})
 settings.bankMailBulkMove = false
@@ -274,15 +325,17 @@ settings.bankMailBulkMove = true
 T.check("setting off: nothing taken", #takes == 0)
 
 print("Mail hint:")
-local function HintFor(button)
-    tooltipLines, tooltipOwner = {}, _G["OpenMailAttachmentButton" .. button]
-    hooks.OnEnter[button](tooltipOwner)
-    return tooltipLines[1]
+-- Hovering: Blizzard rebuilds the tooltip every frame through OnEnter
+local function HoverFrames(button, frames)
+    local b = _G["OpenMailAttachmentButton" .. button]
+    for _ = 1, frames do OpenMailAttachment_OnEnter(b, button) end
+    return tooltipLines[#tooltipLines]
 end
 ResetMail({{items = {ORE, CLOTH, ORE}}})
-T.check("2+ copies: hint shown", HintFor(1) == "HINT_MAIL_BULK_TAKE")
-T.check("a single copy: no hint", HintFor(2) == nil)
+T.check("2+ copies: hint shown", HoverFrames(1, 1) == "HINT_MAIL_BULK_TAKE")
+T.check("hint survives Blizzard's per-frame rebuild", HoverFrames(1, 5) == "HINT_MAIL_BULK_TAKE" and #tooltipLines == 2)
+T.check("a single copy: no hint", HoverFrames(2, 2) == "item name")
 mails[1].cod = 100
-T.check("COD mail: no hint", HintFor(1) == nil)
+T.check("COD mail: no hint", HoverFrames(1, 2) == "item name")
 
 T.finish("bulk bank move and bulk mail take")
